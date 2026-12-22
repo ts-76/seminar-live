@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "seminar-live",
+  "main": "app/.cloudflare/output/v1/workers/default/bundle/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_als"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "no_bundle": true,
+  "assets": {
+    "directory": "app/.cloudflare/output/v1/workers/default/assets",
+    "binding": "ASSETS",
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "LiveIdWs", "class_name": "LiveIdWs" }],
+  },
+  "migrations": [{ "tag": "void-ws-v1", "new_sqlite_classes": ["LiveIdWs"] }],
+}

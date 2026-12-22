@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": {
+    "name": "seminar-live",
+    "workers_dev": true
+  },
+  "resolved": {
+    "name": "seminar-live",
+    "workers_dev": true,
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "LiveIdWs",
+          "class_name": "LiveIdWs"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "void-ws-v1",
+        "new_sqlite_classes": [
+          "LiveIdWs"
+        ]
+      }
+    ]
+  },
+  "text": "{\n  \"name\": \"seminar-live\",\n  \"workers_dev\": true,\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"LiveIdWs\",\n        \"class_name\": \"LiveIdWs\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-ws-v1\",\n      \"new_sqlite_classes\": [\n        \"LiveIdWs\"\n      ]\n    }\n  ]\n}\n"
+}

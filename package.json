@@ -1,0 +1,26 @@
+{
+  "name": "seminar-live",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cd app && vite",
+    "build": "cd app && vite build",
+    "test": "node test.mjs",
+    "deploy": "wrangler deploy",
+    "check": "cd app && tsc --noEmit --skipLibCheck --target esnext --module preserve --strict shared.ts routes/live/*.ts"
+  },
+  "dependencies": {
+    "hono": "5.0.3",
+    "qrcode": "1.5.4",
+    "valibot": "1.6.0",
+    "vite": "8.4.4",
+    "void": "1.18.1"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}
