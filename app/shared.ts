@@ -1,4 +1,5 @@
 export const emojis = ["👏", "👍", "❤️", "😄", "💡", "🙌"];
+export const limits = { queue: 20, history: 50 };
 export async function roomId(key: string) {
   const bytes = await crypto.subtle.digest(
     "SHA-256",

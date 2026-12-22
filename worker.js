@@ -42,9 +42,10 @@ export class LiveIdWs extends VoidRoom {
     if (!last) return null;
     const sockets = this.ctx.getWebSockets().filter((s) => s.readyState === 1);
     const states = sockets.map((s) => s.deserializeAttachment()?.state);
-    const flags = await this.ctx.storage.get(["stopped", "ended"]);
+    const flags = await this.ctx.storage.get(["stopped", "ended", "room"]);
     return {
       id: this.ctx.id.toString(),
+      name: flags.get("room")?.name ?? "",
       status: flags.get("stopped")
         ? "stopped"
         : flags.get("ended")

@@ -121,7 +121,16 @@
         padding: 5px 12px;
         font-size: 14px;
       }
+      .name {
+        max-width: 300px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
       .id {
+        display: block;
+        font-weight: 400;
+        color: var(--muted);
         font-family: ui-monospace, monospace;
         font-size: 13px;
       }
@@ -302,6 +311,11 @@
           hour: "2-digit",
           minute: "2-digit",
         });
+      const label = ({ name, id }) =>
+        (name ? "「" + name + "」" : "名称なし") +
+        "（" +
+        id.slice(0, 12) +
+        "）";
       function say(text, error = false) {
         $("#status").textContent = text;
         $("#status").classList.toggle("error", error);
@@ -332,11 +346,11 @@
         reset();
         say("管理キーを確認してください。", true);
       }
-      function ask([title, body, label], id) {
+      function ask([title, body, button], row) {
         const dialog = $("dialog");
         $("dialog h2").textContent = title;
-        $("dialog p").textContent = "対象：" + id.slice(0, 12) + "　" + body;
-        $("dialog [value=ok]").textContent = label;
+        $("dialog p").textContent = "対象：" + label(row) + "　" + body;
+        $("dialog [value=ok]").textContent = button;
         dialog.returnValue = "";
         dialog.showModal();
         return new Promise((resolve) => {
@@ -344,8 +358,7 @@
         });
       }
       async function act(row, action, button) {
-        if (questions[action] && !(await ask(questions[action], row.id)))
-          return;
+        if (questions[action] && !(await ask(questions[action], row))) return;
         const current = generation;
         button.disabled = true;
         try {
@@ -365,7 +378,7 @@
           render();
           say(
             r.ok
-              ? row.id.slice(0, 12) + " を" + done[action]
+              ? label(row) + "を" + done[action]
               : "このセッションはすでに削除されています。",
           );
         } catch {
@@ -397,7 +410,7 @@
             const button = document.createElement("button");
             button.textContent = text;
             button.className = style;
-            button.ariaLabel = row.id.slice(0, 12) + " を" + text;
+            button.ariaLabel = label(row) + "を" + text;
             button.onclick = () => act(row, action, button);
             actions.append(button);
           }
@@ -414,7 +427,11 @@
             cell.dataset.label = labels[i];
             cell.append(value);
           });
-          tr.cells[0].classList.add("id");
+          const id = document.createElement("span");
+          id.className = "id";
+          id.textContent = row.id.slice(0, 12);
+          tr.cells[0].replaceChildren(row.name || "（名称なし）", id);
+          tr.cells[0].classList.add("name");
         }
         show(true);
       }

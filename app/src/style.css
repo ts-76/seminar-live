@@ -32,8 +32,8 @@ main {
   padding: 0 20px;
 }
 header,
-#results div,
-#page {
+.tally > div,
+.line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -58,7 +58,7 @@ header h1 {
   margin-right: 8px;
 }
 #presence,
-#results strong {
+.tally strong {
   font-variant-numeric: tabular-nums;
 }
 #status::before {
@@ -279,10 +279,10 @@ ol {
 .ended .layout {
   display: block;
 }
-#page {
+.line {
   align-items: end;
 }
-#page label {
+.line label {
   flex: 1;
   margin: 0;
 }
@@ -304,8 +304,60 @@ canvas {
 #emoji button {
   font-size: 30px;
 }
-#results div {
+.tally > div {
   margin-top: 12px;
+}
+#queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#queue li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+#queue li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+#queue strong,
+#queue small {
+  display: block;
+  white-space: normal;
+}
+#queue small {
+  color: var(--muted);
+}
+#queue .actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+}
+#queue button {
+  padding: 7px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#poll {
+  margin-top: 24px;
+}
+#history {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+h1 {
+  overflow-wrap: anywhere;
+}
+.line button {
+  white-space: nowrap;
 }
 strong {
   white-space: nowrap;
@@ -365,6 +417,13 @@ progress {
     display: flex;
     flex-direction: column;
     gap: 0;
+  }
+  #queue li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #queue button {
+    padding: 10px 16px;
   }
   main {
     margin: 16px auto;

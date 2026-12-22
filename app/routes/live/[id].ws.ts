@@ -1,7 +1,7 @@
 import { defineRoom } from "void/ws";
 import { presence, type Peer, retention } from "../../presence";
 import * as v from "valibot";
-import { roomId, emojis } from "../../shared";
+import { roomId, emojis, limits } from "../../shared";
 const str = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
 const client = v.variant("type", [
@@ -26,7 +26,12 @@ const client = v.variant("type", [
       "qr",
       "end",
       "resume",
+      "name",
+      "save",
+      "remove",
     ]),
+    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(60))),
+    item: v.optional(str(40)),
     url: v.optional(str(4096)),
     question: v.optional(str(120)),
     options: v.optional(
@@ -34,18 +39,26 @@ const client = v.variant("type", [
     ),
   }),
 ]);
+type Poll = {
+  id: string;
+  question: string;
+  options: string[];
+  counts: number[];
+  open: boolean;
+  visible: boolean;
+};
+// Host only. Stored apart from Room so that votes do not rewrite it and it
+// cannot slip into what participants receive.
+type Library = {
+  queue: { id: string; question: string; options: string[] }[];
+  history: Poll[];
+};
 type Room = {
+  name?: string;
   url: string;
   reactions: boolean;
   qr: boolean;
-  poll?: {
-    id: string;
-    question: string;
-    options: string[];
-    counts: number[];
-    open: boolean;
-    visible: boolean;
-  };
+  poll?: Poll;
 };
 function publicRoom(data: Room) {
   const p = data.poll;
@@ -196,7 +209,34 @@ export default defineRoom({
         data: { id: poll.id, index: e.index },
       });
     } else {
+      const library: Library = (await storage.get<Library>("library")) ?? {
+        queue: [],
+        history: [],
+      };
       switch (e.action) {
+        case "name":
+          data.name = e.name ?? "";
+          break;
+        case "save": {
+          const { item, question, options } = e;
+          if (
+            !item ||
+            !question ||
+            !options ||
+            new Set(options).size !== options.length
+          )
+            return;
+          const draft = { id: item, question, options };
+          const index = library.queue.findIndex((q) => q.id === item);
+          if (index >= 0) library.queue[index] = draft;
+          else if (library.queue.length < limits.queue)
+            library.queue.push(draft);
+          else return;
+          break;
+        }
+        case "remove":
+          library.queue = library.queue.filter((q) => q.id !== e.item);
+          break;
         case "page": {
           if (!e.url || !URL.canParse(e.url)) return;
           const u = new URL(e.url);
@@ -204,23 +244,22 @@ export default defineRoom({
           data.url = u.href;
           break;
         }
-        case "start":
-          if (
-            poll?.open ||
-            !e.question ||
-            !e.options ||
-            new Set(e.options).size !== e.options.length
-          )
+        case "start": {
+          const next = library.queue.find((q) => q.id === e.item);
+          if (!next || poll?.open || library.history.length >= limits.history)
             return;
+          if (poll) library.history.push(poll);
+          library.queue = library.queue.filter((q) => q !== next);
           data.poll = {
             id: crypto.randomUUID(),
-            question: e.question,
-            options: e.options,
-            counts: e.options.map(() => 0),
+            question: next.question,
+            options: next.options,
+            counts: next.options.map(() => 0),
             open: true,
             visible: false,
           };
           break;
+        }
         case "close":
           if (poll) poll.open = false;
           break;
@@ -241,7 +280,21 @@ export default defineRoom({
           ended = false;
           break;
       }
-      await storage.put({ room: data, last: Date.now(), ended });
+      const changed = ["save", "remove", "start"].includes(e.action);
+      await storage.put({
+        room: data,
+        last: Date.now(),
+        ended,
+        ...(changed ? { library } : {}),
+      });
+      if (e.action === "init") await deliver(connection, "library", library);
+      if (changed)
+        await Promise.all(
+          Array.from(room.getConnections())
+            .filter((c) => c.state === "admin")
+            .map((c) => deliver(c, "library", library)),
+        );
+      if (e.action === "save" || e.action === "remove") return;
       if (e.action === "end") {
         await Promise.all(
           Array.from(room.getConnections())

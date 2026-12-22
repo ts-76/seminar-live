@@ -86,7 +86,8 @@ try {
     .waitFor();
   const bookmark = await h.getAttribute("#bookmark", "href");
   assert.ok(bookmark.startsWith("javascript:"));
-  const target = await browser.newPage();
+  // The bookmark finds the seminar through this browser's storage.
+  const target = await h.context().newPage();
   await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
   await target.goto(`http://127.0.0.1:${fixture.address().port}/`);
   const toggle = () =>
@@ -107,9 +108,35 @@ try {
   await a.click("#emoji button");
   await overlay.locator("span").waitFor();
   await s.waitForSelector("span");
-  await h.fill("#question", "Q");
-  await h.fill("textarea", "A\nB");
-  await h.click("#start");
+  await h.fill("#name", "説明会");
+  await h.click("#naming button");
+  await h.getByText("保存しました。").waitFor();
+  await a.getByRole("heading", { name: "説明会" }).waitFor();
+  // Everything participants receive, to prove drafts and past results stay out.
+  const received = [];
+  const spy = await a.context().newPage();
+  spy.on("websocket", (ws) =>
+    ws.on("framereceived", (f) => received.push(String(f.payload))),
+  );
+  await spy.goto(join);
+  await spy.getByRole("heading", { name: "説明会" }).waitFor();
+  const add = async (question, options) => {
+    await h.fill("#question", question);
+    await h.fill("textarea", options);
+    await h.click("#save");
+    await h.locator("#queue li").filter({ hasText: question }).waitFor();
+    assert.equal(await h.inputValue("#question"), "");
+  };
+  const start = (question) =>
+    h.getByRole("button", { name: "開始：" + question, exact: true });
+  await add("下書き", "あ\nい");
+  await add("Q", "A\nB");
+  await h.getByRole("button", { name: "編集：下書き" }).click();
+  await h.fill("#question", "二問目");
+  await h.click("#save");
+  await start("二問目").waitFor();
+  assert.equal(await h.locator("#queue li").count(), 2);
+  await start("Q").click();
   await Promise.all([
     a.click("#ballot button"),
     b.click("#ballot button:last-child"),
@@ -129,6 +156,7 @@ try {
     .waitFor();
   await a.reload();
   await a.getByText("回答済み：A").waitFor();
+  assert.equal(await start("二問目").isDisabled(), true);
   await h.click("#close");
   await s.getByText("受付終了 ・ 2票").waitFor();
   assert.equal(await slide.textContent(), "2");
@@ -164,6 +192,24 @@ try {
   const shots = process.env.SHOTS;
   const shot = async (p, name) =>
     shots && p.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  // Starting the next question moves Q to the past results.
+  await start("二問目").click();
+  await a.getByRole("button", { name: "あ", exact: true }).click();
+  await h.getByText("受付中 ・ 1票").waitFor();
+  await h.click("#history summary");
+  await h.locator("#history").getByText("受付終了 ・ 2票").waitFor();
+  await add("三問目", "はい\nいいえ");
+  await h.getByRole("button", { name: "削除：三問目" }).click();
+  await h.click("dialog [value=ok]");
+  await h.getByText("先に質問を追加しておくと").waitFor();
+  await add("四問目", "はい\nいいえ");
+  await spy.getByRole("heading", { name: "二問目" }).waitFor();
+  assert.ok(received.length > 3);
+  for (const secret of ["下書き", "三問目", "四問目", "library", "history"])
+    assert.ok(!received.some((f) => f.includes(secret)), secret);
+  await spy.close();
+  await h.click("#toggle");
+  await s.getByText("受付中 ・ 1票").waitFor();
   await shot(h, "host");
   await shot(a, "guest");
   const confirm = (p) => p.click("dialog [value=ok]");
@@ -191,14 +237,26 @@ try {
   await a.reload();
   await a.getByText("セミナーは終了しました").waitFor();
   await h.reload();
-  await h.getByText("受付終了 ・ 2票").waitFor();
+  await h.getByText("受付終了 ・ 1票").waitFor();
+  await h.click("#history summary");
+  await h.locator("#history").getByText("受付終了 ・ 2票").waitFor();
   await h.click("#resume");
   await count(0);
+  await start("四問目").waitFor();
   await a.click("#reload");
   await count(1);
-  await a.getByText("回答済み：A").waitFor();
+  await a.getByText("回答済み：あ").waitFor();
   await s.reload();
-  await s.getByText("受付終了 ・ 2票").waitFor();
+  await s.getByText("受付終了 ・ 1票").waitFor();
+  // Bookmarks registered before the shared one still open their seminar.
+  const old = await page(join.replace("join=", "relay=1&screen="));
+  await old.getByText("資料のページから起動してください").waitFor();
+  await old.close();
+  // Another site cannot open the popup without this browser's token.
+  const guess = await h.context().newPage();
+  await guess.goto(new URL("/?relay=1", base).href);
+  await guess.getByText("セミナーが見つかりません").waitFor();
+  await guess.close();
 
   if (adminKey) {
     // Only ever touch the session this run created.
@@ -217,6 +275,7 @@ try {
     await admin.fill("input", adminKey);
     await admin.click("form button");
     const row = admin.locator(`tr[data-id="${id}"]`);
+    await row.getByText("説明会").waitFor();
     await row.getByRole("button", { name: "停止" }).click();
     await confirm(admin);
     await row.getByText("停止中").waitFor();
@@ -235,7 +294,7 @@ try {
     await row.getByRole("button", { name: "再開" }).click();
     await row.getByText("接続なし").waitFor();
     await h.reload();
-    await h.getByText("受付終了 ・ 2票").waitFor();
+    await h.getByText("受付終了 ・ 1票").waitFor();
     await a.click("#reload");
     await count(1);
     await row.getByRole("button", { name: "削除" }).click();
@@ -251,6 +310,20 @@ try {
     await confirm(h);
     await h.waitForSelector("#reactions:checked");
     assert.notEqual(await h.inputValue("#link"), join);
+    // The bookmark registered for the first seminar now shows this one.
+    const followed = target.waitForEvent("popup");
+    await toggle();
+    await (await followed).getByText("投影中", { exact: true }).waitFor();
+    assert.equal(await overlay.locator("canvas").isVisible(), false);
+    await h.click("#qr");
+    await overlay.locator("canvas").waitFor();
+    await toggle();
+    await overlay.waitFor({ state: "detached" });
+    await add(
+      "今日の内容はいかがでしたか？",
+      "よく理解できた\nもう少し聞きたい",
+    );
+    await add("次に聞きたいテーマは？", "使い方\n事例\n料金");
     await shot(h, "host-new");
     await h.setViewportSize({ width: 390, height: 844 });
     await h.check('[value="overlay"]', { force: true });

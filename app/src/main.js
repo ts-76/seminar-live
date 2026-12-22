@@ -2,23 +2,33 @@ import "./style.css";
 import { bookmark } from "./bookmark";
 import { connect } from "void/ws";
 import QRCode from "qrcode";
-import { roomId, emojis } from "../shared";
+import { roomId, emojis, limits } from "../shared";
 
 const $ = (s) => document.querySelector(s);
 const main = $("main");
 const params = new URLSearchParams(location.search);
-const stage = params.has("screen"),
-  relay = stage && params.has("relay"),
+const relay = params.has("relay"),
+  stage = relay || params.has("screen"),
   host = !stage && !params.has("join");
 const key = host ? (localStorage.hostKey ??= crypto.randomUUID()) : "";
-const id = host ? await roomId(key) : params.get(stage ? "screen" : "join");
+const id = host
+  ? await roomId(key)
+  : (params.get(stage ? "screen" : "join") ?? (await currentRoom()));
 const join = location.origin + "/?join=" + id;
 const userKey = "user:" + id;
 const user =
   host || stage ? "" : (localStorage[userKey] ??= crypto.randomUUID());
 const emojiNames = ["拍手", "いいね", "ハート", "笑顔", "ひらめき", "ばんざい"];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let state, stopped, guests;
+let state, library, stopped, guests, editing, saving;
+// The bookmark names no seminar, so one registration follows the latest one made
+// in this browser. The token keeps other sites from opening this popup to read it.
+async function currentRoom() {
+  const { hostKey, relayToken } = localStorage;
+  return hostKey && relayToken && params.get("relay") === relayToken
+    ? roomId(hostKey)
+    : "none";
+}
 function node(tag, text) {
   const el = document.createElement(tag);
   el.textContent = text;
@@ -52,25 +62,29 @@ if (relay) {
  <section id="closed" hidden><h2></h2><p></p>
  <div class="actions"><button id="resume">セミナーを再開</button><button id="new" class="light">新しいセミナーを作成</button></div></section>
  <div class="layout"><div>
+ <section class="live"><form id="naming" class="line"><label>セミナー名<input id="name" maxlength="60" placeholder="例：第3回 使い方説明会" aria-describedby="name-note"></label><button>保存</button></form>
+ <p id="name-note" class="note" role="status">参加者の画面にも表示されます。</p></section>
  <section class="live"><h2>資料の投影</h2>
  <fieldset class="modes"><legend>投影方法</legend>
  <label><input type="radio" name="mode" value="url" checked>URLを指定</label>
  <label><input type="radio" name="mode" value="overlay">ページに重ねる</label></fieldset>
  <div id="mode-url">
- <form id="page" novalidate><label>資料のURL<input type="url" maxlength="4096" placeholder="https://" id="url" aria-describedby="page-note"></label><button>反映</button></form>
+ <form id="page" class="line" novalidate><label>資料のURL<input type="url" maxlength="4096" placeholder="https://" id="url" aria-describedby="page-note"></label><button>反映</button></form>
  <p id="page-note" class="note" role="status"></p>
  <a class="button light" target="_blank" rel="noopener" href="/?screen=${id}">投影画面を開く</a>
  <p class="note">資料が表示されないときは、資料側が埋め込みを禁止している場合があります。「ページに重ねる」を使ってください。</p></div>
  <div id="mode-overlay" hidden>
  <ol><li>PCのブラウザで、下のボタンをブックマークバーにドラッグして登録します。</li><li>資料のページを開き、登録したブックマークを選ぶと投影が始まります。もう一度選ぶと終わります。</li></ol>
  <a id="bookmark" draggable="true">セミナー投影</a>
- <p id="bookmark-note" class="note" role="status">投影中に開く小窓は、閉じずにそのままにしてください。新しいセミナーを作成したら、登録し直してください。</p></div></section>
+ <p id="bookmark-note" class="note" role="status">登録は初回だけです。このブラウザで最後に作成したセミナーが投影されます。投影中に開く小窓は、閉じずにそのままにしてください。</p></div></section>
  <section id="survey"><h2>アンケート</h2><div id="results"></div>
  <div id="controls" class="actions" hidden><button id="toggle"></button><button id="close" class="light">投票を締め切る</button></div>
- <form id="poll" class="live" novalidate><h3 id="next" hidden>次のアンケート</h3><label>質問<input id="question" maxlength="120" placeholder="今日の内容はいかがでしたか？"></label>
+ <div class="live"><h3>用意した質問</h3><p id="queue-note" class="note" role="status"></p><ul id="queue"></ul>
+ <form id="poll" novalidate><h3></h3><label>質問<input id="question" maxlength="120" placeholder="今日の内容はいかがでしたか？"></label>
  <label>選択肢（1行に1つ、2〜6件）<textarea rows="4" placeholder="よく理解できた&#10;もう少し聞きたい"></textarea></label>
  <p id="poll-note" class="note error" role="alert"></p>
- <button id="start">投票を開始</button></form></section></div>
+ <div class="actions"><button id="save"></button><button type="button" id="cancel" class="light">編集をやめる</button></div></form></div>
+ <details id="history" hidden><summary></summary><div></div></details></section></div>
  <aside class="live"><section><h2>参加者の招待</h2><canvas></canvas>
  <input readonly aria-label="参加用URL" id="link"><button class="light" id="copy">URLをコピー</button></section>
  <section><h2>投影の表示</h2>
@@ -79,7 +93,11 @@ if (relay) {
  <dialog aria-labelledby="ask-title"><form method="dialog"><h2 id="ask-title"></h2><p></p><div class="actions"><button value="">キャンセル</button><button value="ok" class="danger"></button></div></form></dialog>`;
   qr();
   const link = $("#bookmark");
-  link.href = bookmark(location.origin + "/?screen=" + id + "&relay=1");
+  link.href = bookmark(
+    location.origin +
+      "/?relay=" +
+      (localStorage.relayToken ??= crypto.randomUUID()),
+  );
   link.onclick = (event) => {
     event.preventDefault();
     $("#bookmark-note").textContent =
@@ -134,6 +152,13 @@ if (relay) {
     };
   showMode(localStorage.projection === "overlay" ? "overlay" : "url");
   $("#url").oninput = () => pageNote("");
+  $("#naming").onsubmit = (e) => {
+    e.preventDefault();
+    $("#name-note").textContent = "保存中…";
+    admin("name", { name: $("#name").value });
+  };
+  $("#cancel").onclick = () => edit(null);
+  edit(null);
   for (const action of ["toggle", "close", "reactions", "qr"])
     $("#" + action).onclick = () => admin(action);
   $("#page").onsubmit = (e) => {
@@ -170,7 +195,9 @@ if (relay) {
       return ($("#poll-note").textContent =
         "質問と、重複しない選択肢を2〜6件（各60文字以内）入力してください。");
     $("#poll-note").textContent = "";
-    admin("start", { question, options });
+    // Reuse the ID until the server confirms, so a double click adds one item.
+    saving = editing ?? saving ?? crypto.randomUUID();
+    admin("save", { item: saving, question, options });
   };
 } else {
   document.title = "セミナーに参加";
@@ -200,6 +227,24 @@ function ask(title, body, label) {
   return new Promise((resolve) => {
     dialog.onclose = () => resolve(dialog.returnValue === "ok");
   });
+}
+function edit(draft) {
+  editing = draft?.id;
+  $("#poll").reset();
+  $("#poll-note").textContent = "";
+  $("#poll h3").textContent = draft ? "質問を編集" : "質問を追加";
+  $("#save").textContent = draft ? "変更を保存" : "質問を追加";
+  $("#cancel").hidden = !draft;
+  gate();
+  if (!draft) return;
+  $("#question").value = draft.question;
+  $("textarea").value = draft.options.join("\n");
+  $("#question").focus();
+}
+function sync(input, value) {
+  if (input.defaultValue === value) return;
+  if (input !== document.activeElement) input.value = value;
+  input.defaultValue = value;
 }
 function pageNote(text, error = false) {
   $("#page-note").textContent = text;
@@ -291,6 +336,14 @@ socket.on("message", ({ type, data }) => {
     if (host) showGuests();
     return;
   }
+  if (type === "library") {
+    library = data;
+    if (saving && library.queue.some((q) => q.id === saving)) {
+      saving = null;
+      edit(null);
+    }
+    return renderLibrary();
+  }
   if (type === "react") {
     if (!stage) return;
     if (relay) return project({ emoji: data });
@@ -317,8 +370,11 @@ socket.on("message", ({ type, data }) => {
     state = data;
     if (host && previous) settle(previous);
     render();
-  } else if (relay) $("h2").textContent = "セミナーが見つかりません";
-  else if (stage) blank("セミナーが見つかりません");
+  } else if (relay) {
+    $("h2").textContent = "セミナーが見つかりません";
+    $("#hint").textContent =
+      "ブックマークを登録したブラウザで設定画面を開いてください。直らないときは、ブックマークを登録し直してください。";
+  } else if (stage) blank("セミナーが見つかりません");
   else if (!host) {
     $("#emoji").hidden = true;
     $("#ballot").replaceChildren(
@@ -331,7 +387,77 @@ socket.on("message", ({ type, data }) => {
 function settle(previous) {
   if ($("#page-note").textContent === "反映中…")
     pageNote("投影画面に反映しました。");
-  if (state.poll && state.poll.id !== previous.poll?.id) $("#poll").reset();
+  if ($("#name-note").textContent === "保存中…")
+    $("#name-note").textContent = "保存しました。";
+}
+// Kept out of render(), which runs on every vote and would replace a button
+// while it is being pressed.
+function renderLibrary() {
+  const { queue, history } = library;
+  $("#queue").replaceChildren(
+    ...queue.map((draft) => {
+      const item = node("li", "");
+      const text = node("div", "");
+      text.append(
+        node("strong", draft.question),
+        node("small", draft.options.join(" / ")),
+      );
+      const actions = node("div", "");
+      actions.className = "actions";
+      for (const [label, style, run] of [
+        ["開始", "start", () => admin("start", { item: draft.id })],
+        ["編集", "light", () => edit(draft)],
+        [
+          "削除",
+          "danger",
+          async () => {
+            if (await ask("質問を削除しますか？", draft.question, "削除する")) {
+              if (editing === draft.id) edit(null);
+              admin("remove", { item: draft.id });
+            }
+          },
+        ],
+      ]) {
+        const button = node("button", label);
+        button.className = style;
+        button.ariaLabel = label + "：" + draft.question;
+        button.onclick = run;
+        actions.append(button);
+      }
+      item.append(text, actions);
+      return item;
+    }),
+  );
+  $("#history").hidden = !history.length;
+  $("#history summary").textContent =
+    "これまでの結果（" + history.length + "件）";
+  $("#history div").replaceChildren(
+    ...history.toReversed().map((poll) => {
+      const past = node("article", "");
+      tally(past, poll, poll.question);
+      return past;
+    }),
+  );
+  gate();
+}
+function gate() {
+  if (!library) return;
+  const full = library.history.length >= limits.history;
+  document
+    .querySelectorAll("#queue .start")
+    .forEach((b) => (b.disabled = full || !!state?.poll?.open));
+  $("#save").disabled = !editing && library.queue.length >= limits.queue;
+  $("#queue-note").textContent = full
+    ? "結果の保存は" +
+      limits.history +
+      "件までです。続けるには新しいセミナーを作成してください。"
+    : library.queue.length >= limits.queue
+      ? "用意できる質問は" + limits.queue + "件までです。"
+      : !library.queue.length
+        ? "先に質問を追加しておくと、当日は「開始」を押すだけで投票を始められます。"
+        : state?.poll?.open
+          ? "受付中の投票を締め切ると、次の質問を開始できます。"
+          : "";
 }
 function render() {
   const { poll: p, url } = state;
@@ -360,16 +486,17 @@ function render() {
       $("#closed p").textContent =
         "参加者の受付と投影を止めています。再開したら、投影画面と参加者のページを開き直してください。設定と結果は、この画面を最後に閉じてから30日後に自動で削除されます。";
     }
+    document.title = (state.name ? state.name + " - " : "") + "セミナー設定";
     $("#survey").hidden = ended && !p;
-    if ($("#url") !== document.activeElement && $("#url").defaultValue !== url)
-      $("#url").value = $("#url").defaultValue = url;
+    sync($("#url"), url);
+    sync($("#name"), state.name ?? "");
     for (const name of ["qr", "reactions"]) $("#" + name).checked = state[name];
     $("#controls").hidden = !p || ended;
     $("#close").hidden = !p?.open;
     $("#toggle").textContent = p?.visible ? "投影の結果を隠す" : "結果を投影";
-    $("#poll").hidden = !!p?.open;
-    $("#next").hidden = !p;
+    gate();
   } else {
+    document.title = $("h1").textContent = state.name || "セミナーに参加";
     $("#emoji").hidden = !state.reactions;
     const box = $("#ballot");
     const choice = p && localStorage["vote:" + p.id];
@@ -394,9 +521,13 @@ function render() {
   const result = $("#results");
   result.hidden = !p || (!host && !p.visible);
   if (result.hidden) return;
+  tally(result, p, host || stage ? p.question : "アンケートの結果");
+}
+function tally(result, p, title) {
   const total = p.counts.reduce((a, b) => a + b, 0);
+  result.classList.add("tally");
   result.replaceChildren(
-    node("h2", host || stage ? p.question : "アンケートの結果"),
+    node(result.id ? "h2" : "h3", title),
     node("small", (p.open ? "受付中" : "受付終了") + " ・ " + total + "票"),
   );
   p.options.forEach((o, i) => {
