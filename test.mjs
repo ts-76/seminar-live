@@ -173,7 +173,8 @@ try {
   await count(1);
 
   // A raw socket shows what the server allows regardless of the page code.
-  const probe = (query, message) =>
+  // Like the page, retry when the connection never opened.
+  const probe = (query, message, retries = 2) =>
     new Promise((resolve) => {
       const url = new URL("/live/" + join.split("join=")[1] + query, base);
       url.protocol = url.protocol.replace("http", "ws");
@@ -185,9 +186,17 @@ try {
         resolve({ code, seen });
       };
       const timer = setTimeout(() => finish(null), 2500);
-      ws.onopen = () => message && ws.send(JSON.stringify(message));
+      let opened = false;
+      ws.onopen = () => {
+        opened = true;
+        if (message) ws.send(JSON.stringify(message));
+      };
       ws.onmessage = (e) => seen.push(JSON.parse(e.data).type);
-      ws.onclose = (e) => finish(e.code);
+      ws.onclose = (e) => {
+        if (opened || !retries) return finish(e.code);
+        clearTimeout(timer);
+        resolve(probe(query, message, retries - 1));
+      };
     });
   const shots = process.env.SHOTS;
   const shot = async (p, name) =>
