@@ -245,6 +245,10 @@ try {
   const confirm = (p) => p.click("dialog [value=ok]");
 
   // The embedding header names this origin, and the estimate follows its inputs.
+  assert.equal(await h.isVisible("#embedding code"), false);
+  await shot(h, "host-embedding-closed");
+  await h.click("#embedding summary");
+  await h.locator("#embedding code").waitFor();
   const [header, policy] = (await h.textContent("#embedding code")).split(": ");
   assert.equal(header, "Content-Security-Policy");
   assert.equal(policy, "frame-ancestors 'self' " + new URL(base).origin);

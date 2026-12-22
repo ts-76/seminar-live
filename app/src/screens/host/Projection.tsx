@@ -112,8 +112,8 @@ function ByUrl({ session, room }: Props) {
 function Embedding() {
   const header = `Content-Security-Policy: frame-ancestors 'self' ${location.origin}`;
   return (
-    <div id="embedding">
-      <h3>資料側の設定が必要です</h3>
+    <details id="embedding">
+      <summary>資料側の設定が必要です</summary>
       <p>
         資料のサイトで、この画面への埋め込みを許可してください。レスポンスヘッダーに次の設定を入れます。
       </p>
@@ -124,7 +124,7 @@ function Embedding() {
         {location.origin}
         を追記します。埋め込みを制限していないサイトでは不要です。設定を変更できない資料は、「ページに重ねる」を使ってください。
       </p>
-    </div>
+    </details>
   );
 }
 function ByBookmark() {

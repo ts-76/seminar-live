@@ -374,8 +374,11 @@ progress::-moz-progress-bar {
   border-top: 1px solid var(--line);
   font-size: 14px;
 }
-#embedding h3 {
-  margin: 0 0 6px;
+#embedding summary {
+  font-size: 15px;
+}
+#embedding[open] summary {
+  margin-bottom: 8px;
 }
 code {
   display: block;
