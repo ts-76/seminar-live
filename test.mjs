@@ -281,6 +281,7 @@ try {
     await row.getByText("停止中").waitFor();
     await h.getByText("このセミナーは停止されています").waitFor();
     await a.getByText("このセミナーは停止されています").waitFor();
+    assert.equal(await h.isVisible("#toggle"), false);
     await shot(h, "host-stopped");
     if (!process.env.TEST_URL?.startsWith("https")) {
       await shot(admin, "admin");
@@ -307,6 +308,8 @@ try {
     await a.getByText("セミナーが見つかりません").waitFor();
     // Leaves a new, empty session behind only if the host opens it again.
     await h.click("#new");
+    await h.getByText("質問を引き継ぐ（3件）").waitFor();
+    await shot(h, "host-carry");
     await confirm(h);
     await h.waitForSelector("#reactions:checked");
     assert.notEqual(await h.inputValue("#link"), join);
@@ -319,6 +322,29 @@ try {
     await overlay.locator("canvas").waitFor();
     await toggle();
     await overlay.waitFor({ state: "detached" });
+    // Asked questions come first, in order, without their results.
+    const questions = h.locator("#queue li strong");
+    await start("Q").waitFor();
+    assert.deepEqual(await questions.allTextContents(), [
+      "Q",
+      "二問目",
+      "四問目",
+    ]);
+    assert.equal(await h.isVisible("#history"), false);
+    await h.reload();
+    await start("Q").waitFor();
+    assert.equal(await questions.count(), 3);
+    const [carried] = (await sessions()).filter((r) => !before.includes(r.id));
+    // Declining starts empty.
+    await h.click("#end");
+    assert.equal(await h.isVisible("#carry"), false);
+    await confirm(h);
+    await h.click("#new");
+    await h.uncheck("#carry input");
+    await confirm(h);
+    await h.getByText("先に質問を追加しておくと").waitFor();
+    assert.equal(await questions.count(), 0);
+    assert.equal((await call("/" + carried.id, "DELETE")).status, 200);
     await add(
       "今日の内容はいかがでしたか？",
       "よく理解できた\nもう少し聞きたい",

@@ -4,6 +4,7 @@ import * as v from "valibot";
 import { roomId, emojis, limits } from "../../shared";
 const str = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
+const choices = v.pipe(v.array(str(60)), v.minLength(2), v.maxLength(6));
 const client = v.variant("type", [
   v.object({ type: v.literal("join"), user: str(64) }),
   v.object({ type: v.literal("react"), emoji: v.picklist(emojis) }),
@@ -29,13 +30,18 @@ const client = v.variant("type", [
       "name",
       "save",
       "remove",
+      "import",
     ]),
     name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(60))),
     item: v.optional(str(40)),
     url: v.optional(str(4096)),
     question: v.optional(str(120)),
-    options: v.optional(
-      v.pipe(v.array(str(60)), v.minLength(2), v.maxLength(6)),
+    options: v.optional(choices),
+    drafts: v.optional(
+      v.pipe(
+        v.array(v.object({ question: str(120), options: choices })),
+        v.maxLength(limits.queue),
+      ),
     ),
   }),
 ]);
@@ -234,6 +240,21 @@ export default defineRoom({
           else return;
           break;
         }
+        case "import":
+          // Only into an untouched seminar, so a resend adds nothing.
+          if (
+            !e.drafts ||
+            poll ||
+            library.queue.length ||
+            library.history.length ||
+            e.drafts.some((d) => new Set(d.options).size !== d.options.length)
+          )
+            return;
+          library.queue = e.drafts.map((d) => ({
+            id: crypto.randomUUID(),
+            ...d,
+          }));
+          break;
         case "remove":
           library.queue = library.queue.filter((q) => q.id !== e.item);
           break;
@@ -280,7 +301,8 @@ export default defineRoom({
           ended = false;
           break;
       }
-      const changed = ["save", "remove", "start"].includes(e.action);
+      const drafting = ["save", "remove", "import"].includes(e.action);
+      const changed = drafting || e.action === "start";
       await storage.put({
         room: data,
         last: Date.now(),
@@ -294,7 +316,7 @@ export default defineRoom({
             .filter((c) => c.state === "admin")
             .map((c) => deliver(c, "library", library)),
         );
-      if (e.action === "save" || e.action === "remove") return;
+      if (drafting) return;
       if (e.action === "end") {
         await Promise.all(
           Array.from(room.getConnections())

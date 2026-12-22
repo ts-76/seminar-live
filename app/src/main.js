@@ -90,7 +90,7 @@ if (relay) {
  <section><h2>投影の表示</h2>
  <label class="check"><input type="checkbox" id="qr">参加用QRコードを表示</label>
  <label class="check"><input type="checkbox" id="reactions">リアクションを受け付ける</label></section></aside></div>
- <dialog aria-labelledby="ask-title"><form method="dialog"><h2 id="ask-title"></h2><p></p><div class="actions"><button value="">キャンセル</button><button value="ok" class="danger"></button></div></form></dialog>`;
+ <dialog aria-labelledby="ask-title"><form method="dialog"><h2 id="ask-title"></h2><p></p><label class="check" id="carry" hidden><input type="checkbox"><span></span></label><div class="actions"><button value="">キャンセル</button><button value="ok" class="danger"></button></div></form></dialog>`;
   qr();
   const link = $("#bookmark");
   link.href = bookmark(
@@ -115,13 +115,25 @@ if (relay) {
   };
   $("#new").onclick = async () => {
     // An ended or stopped seminar has no live connections left to lose.
+    const drafts = reusable();
+    const kept = drafts.slice(0, limits.queue);
+    $("#carry input").checked = true;
+    $("#carry span").textContent =
+      "質問を引き継ぐ（" +
+      (drafts.length > kept.length ? "最初の" : "") +
+      kept.length +
+      "件）";
     if (
       await ask(
         "新しいセミナーを作成しますか？",
         "参加用URLが新しくなります。このセミナーの設定と結果は、この画面から開けなくなります。",
         "作成する",
+        kept.length > 0,
       )
     ) {
+      if (kept.length && $("#carry input").checked)
+        localStorage.carry = JSON.stringify(kept);
+      else localStorage.removeItem("carry");
       localStorage.removeItem("hostKey");
       location.replace("/");
     }
@@ -217,8 +229,17 @@ if (relay) {
   }
 }
 
-function ask(title, body, label) {
+// Every question of this seminar, asked ones first, without its results.
+function reusable() {
+  const { queue = [], history = [] } = library ?? {};
+  const drafts = [...history, state?.poll, ...queue]
+    .filter(Boolean)
+    .map(({ question, options }) => ({ question, options }));
+  return [...new Map(drafts.map((d) => [JSON.stringify(d), d])).values()];
+}
+function ask(title, body, label, carry = false) {
   const dialog = $("dialog");
+  $("#carry").hidden = !carry;
   $("dialog h2").textContent = title;
   $("dialog p").textContent = body;
   $("dialog [value=ok]").textContent = label;
@@ -338,6 +359,12 @@ socket.on("message", ({ type, data }) => {
   }
   if (type === "library") {
     library = data;
+    if (localStorage.carry) {
+      // Kept until the server has the questions, in case the connection drops.
+      if (library.queue.length || library.history.length || state?.poll)
+        localStorage.removeItem("carry");
+      else admin("import", { drafts: JSON.parse(localStorage.carry) });
+    }
     if (saving && library.queue.some((q) => q.id === saving)) {
       saving = null;
       edit(null);

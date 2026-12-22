@@ -276,7 +276,7 @@ ol {
 .refused > section:not(#closed) {
   display: none;
 }
-.ended .layout {
+.ended:not(.refused) .layout {
   display: block;
 }
 .line {
