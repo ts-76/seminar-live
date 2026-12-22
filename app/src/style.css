@@ -187,3 +187,43 @@ progress {
     font-size: 16px;
   }
 }
+.bookmark {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #dde5e5;
+}
+.bookmark p {
+  margin: 10px 0 4px;
+  font-size: 14px;
+}
+#bookmark {
+  display: inline-block;
+  cursor: grab;
+  border: 1px dashed #08776b;
+  border-radius: 8px;
+  background: #e9f3f1;
+  padding: 9px 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+#bookmark::before {
+  content: "⠿";
+  margin-right: 8px;
+}
+.stage main {
+  max-width: none;
+  overflow: hidden;
+}
+body.overlay,
+.overlay main {
+  background: transparent;
+}
+.overlay output {
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  background: #182c31;
+  color: white;
+  border-radius: 8px;
+}

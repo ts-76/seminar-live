@@ -1,6 +1,11 @@
 import { chromium } from "playwright";
+import { createServer } from "node:http";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
+const fixture = createServer((_, response) => {
+  response.setHeader("Content-Type", "text/html");
+  response.end('<button onclick="this.textContent=2">1</button>');
+});
 try {
   const page = async (url) => {
     const p = await browser.newPage();
@@ -34,9 +39,32 @@ try {
     .or(slide.filter({ hasText: "2" }))
     .first()
     .waitFor();
+  const bookmark = await h.getAttribute("#bookmark", "href");
+  assert.ok(bookmark.startsWith("javascript:"));
+  const target = await browser.newPage();
+  await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
+  await target.goto(`http://127.0.0.1:${fixture.address().port}/`);
+  const toggle = () =>
+    target.evaluate((url) => {
+      location.href = url;
+    }, bookmark);
+  await toggle();
+  const overlay = target.frameLocator("iframe[data-seminar-live]");
+  await overlay.locator("output").waitFor({ timeout: 12000 });
+  assert.equal(await overlay.locator("iframe").count(), 0);
+  assert.equal(
+    await overlay
+      .locator("main")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await target.click("button");
+  assert.equal(await target.textContent("button"), "2");
   await h.click("#qr");
   await s.waitForSelector("canvas:visible");
+  await overlay.locator("canvas").waitFor();
   await a.click("#emoji button");
+  await overlay.locator("span").waitFor();
   await s.waitForSelector("span");
   await h.fill("#question", "Q");
   await h.fill("textarea", "A\nB");
@@ -63,9 +91,15 @@ try {
   await h.click("#close");
   await s.getByText("受付終了 ・ 2票").waitFor();
   assert.equal(await slide.textContent(), "2");
+  await overlay.getByText("受付終了 ・ 2票").waitFor();
+  await toggle();
+  await target
+    .locator("iframe[data-seminar-live]")
+    .waitFor({ state: "detached" });
   await h.reload();
   await h.getByText("受付終了 ・ 2票").waitFor();
   console.log("passed");
 } finally {
+  fixture.close();
   await browser.close();
 }

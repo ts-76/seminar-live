@@ -1,4 +1,5 @@
 import "./style.css";
+import { bookmark } from "./bookmark";
 import { connect } from "void/ws";
 import QRCode from "qrcode";
 import { roomId, emojis } from "../shared";
@@ -7,6 +8,7 @@ const $ = (s) => document.querySelector(s);
 const main = $("main");
 const params = new URLSearchParams(location.search);
 const stage = params.has("screen"),
+  overlay = stage && params.has("overlay"),
   host = !stage && !params.has("join");
 const key = host ? (localStorage.hostKey ??= crypto.randomUUID()) : "";
 const id = host ? await roomId(key) : params.get(stage ? "screen" : "join");
@@ -28,6 +30,10 @@ if (stage) {
   document.body.className = "stage";
   main.innerHTML =
     '<iframe title="セミナー資料" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer"></iframe><canvas hidden></canvas><section id="results" hidden></section>';
+  if (overlay) {
+    $("iframe").remove();
+    document.body.classList.add("overlay");
+  }
   qr();
 } else if (host) {
   main.innerHTML = `
@@ -35,7 +41,13 @@ if (stage) {
  <div class="layout"><div>
  <section><h2>投影画面</h2>
  <form id="page"><label>表示するページ<input type="url" required maxlength="4096" placeholder="https://" id="url"></label><button>反映</button></form>
- <a target="_blank" rel="noopener" href="/?screen=${id}">投影画面を開く ↗</a></section>
+ <a target="_blank" rel="noopener" href="/?screen=${id}">投影画面を開く ↗</a>
+ <div class="bookmark">
+ <h2>開いているページに重ねる</h2>
+ <a id="bookmark" draggable="true">セミナー投影</a>
+ <p>このリンクをブックマークバーにドラッグし、資料のページで選ぶと投影を開始・終了できます。</p>
+ <small>新しいセミナーを作成したら、登録し直してください。</small>
+ </div></section>
  <section><h2>アンケート</h2><div id="results"></div>
  <div id="controls" hidden><button id="toggle"></button><button id="close" class="light">締め切る</button></div>
  <form id="poll"><label>質問<input id="question" maxlength="120" required placeholder="今日の内容はいかがでしたか？"></label>
@@ -47,6 +59,12 @@ if (stage) {
  <label><input type="checkbox" id="reactions"> リアクションを受け付ける</label></section>
  <button id="new" class="light">新しいセミナーを作成</button></aside></div>`;
   qr();
+  const link = $("#bookmark");
+  link.href = bookmark(location.origin + "/?screen=" + id + "&overlay=1");
+  link.onclick = (event) => {
+    event.preventDefault();
+    alert("リンクをブックマークバーにドラッグして登録してください。");
+  };
   $("#link").value = join;
   $("#copy").onclick = async (e) => {
     try {
@@ -150,6 +168,12 @@ socket.on("message", ({ type, data }) => {
     localStorage["vote:" + data.id] = data.index;
     render();
   } else if (data) {
+    if (overlay && !state) {
+      window.parent.postMessage("seminar-live:ready", "*");
+      const notice = node("output", "投影を開始しました");
+      main.append(notice);
+      setTimeout(() => notice.remove(), 1800);
+    }
     state = data;
     render();
   } else if (!host && !stage)
@@ -158,7 +182,7 @@ socket.on("message", ({ type, data }) => {
 function render() {
   const { poll: p, url } = state;
   if (stage) {
-    if (url && $("iframe").src !== url) $("iframe").src = url;
+    if (!overlay && url && $("iframe").src !== url) $("iframe").src = url;
     $("canvas").hidden = !state.qr;
   } else if (host) {
     if ($("#url") !== document.activeElement && $("#url").defaultValue !== url)
