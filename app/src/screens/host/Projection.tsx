@@ -1,6 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import type { Room } from "../../../messages";
 import { bookmark } from "../../bookmark";
+import { CopyButton } from "../../components/CopyButton";
 import type { Session } from "../../session";
 import { useField, useSaving } from "./useSaved";
 
@@ -104,10 +105,26 @@ function ByUrl({ session, room }: Props) {
       >
         投影画面を開く
       </a>
-      <p class="note">
-        資料が表示されないときは、資料側が埋め込みを禁止している場合があります。「ページに重ねる」を使ってください。
-      </p>
+      <Embedding />
     </>
+  );
+}
+function Embedding() {
+  const header = `Content-Security-Policy: frame-ancestors 'self' ${location.origin}`;
+  return (
+    <div id="embedding">
+      <h3>資料側の設定が必要です</h3>
+      <p>
+        資料のサイトで、この画面への埋め込みを許可してください。レスポンスヘッダーに次の設定を入れます。
+      </p>
+      <code>{header}</code>
+      <CopyButton text={header} label="設定をコピー" />
+      <p class="note">
+        すでにContent-Security-Policyがある場合は、ヘッダーを増やさず、その中のframe-ancestorsに
+        {location.origin}
+        を追記します。埋め込みを制限していないサイトでは不要です。設定を変更できない資料は、「ページに重ねる」を使ってください。
+      </p>
+    </div>
   );
 }
 function ByBookmark() {

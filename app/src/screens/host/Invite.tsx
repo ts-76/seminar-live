@@ -1,23 +1,15 @@
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import type { Room } from "../../../messages";
+import { CopyButton } from "../../components/CopyButton";
 import { QrCode } from "../../components/QrCode";
 import { joinUrl, type Session } from "../../session";
+import { CostEstimate } from "./CostEstimate";
 
 type Props = { session: Session; room?: Room | null };
 
 export function Invite({ session, room }: Props) {
   const link = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
   const url = joinUrl(session.id);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      link.current?.select();
-    }
-  };
   return (
     <aside>
       <section>
@@ -30,9 +22,12 @@ export function Invite({ session, room }: Props) {
           aria-label="参加用URL"
           value={url}
         />
-        <button id="copy" onClick={copy}>
-          {copied ? "コピーしました" : "URLをコピー"}
-        </button>
+        <CopyButton
+          id="copy"
+          text={url}
+          label="URLをコピー"
+          onBlocked={() => link.current?.select()}
+        />
       </section>
       <section>
         <h2>投影の表示</h2>
@@ -55,6 +50,7 @@ export function Invite({ session, room }: Props) {
           リアクションを受け付ける
         </label>
       </section>
+      <CostEstimate />
     </aside>
   );
 }

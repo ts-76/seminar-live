@@ -138,7 +138,7 @@ button,
 }
 input:not([type="checkbox"], [type="radio"]),
 textarea,
-aside button,
+aside #copy,
 #ballot button {
   display: block;
   width: 100%;
@@ -367,6 +367,71 @@ progress::-moz-progress-bar {
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+#embedding {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+#embedding h3 {
+  margin: 0 0 6px;
+}
+code {
+  display: block;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+#cost {
+  font-size: 14px;
+}
+#cost > summary {
+  font-size: 16px;
+  font-weight: 600;
+}
+#cost .number,
+#cost .number span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#cost .number {
+  margin: 10px 0;
+}
+#cost .number span {
+  flex: none;
+  width: 126px;
+  white-space: nowrap;
+  justify-content: start;
+}
+#cost .number input {
+  flex: none;
+  width: 80px;
+  margin: 0;
+  padding: 6px 8px;
+  text-align: right;
+}
+#cost dl {
+  margin: 16px 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+#cost dt {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#cost dd {
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 #bookmark {
   display: inline-block;

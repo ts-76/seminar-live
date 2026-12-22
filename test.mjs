@@ -1,6 +1,27 @@
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { overage, usageOf } from "./app/src/cost.ts";
+
+// The worked examples on Cloudflare's Durable Objects pricing page.
+const none = {
+  connections: 0,
+  requests: 0,
+  duration: 0,
+  rowsRead: 0,
+  rowsWritten: 0,
+};
+const near = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+near(overage({ ...none, requests: 1_500_000, duration: 128_000 }), 0.15);
+near(overage({ ...none, requests: 3_750_000, duration: 11_059_200 }), 137.95);
+assert.deepEqual(usageOf({ people: 100, hours: 2, reactions: 20, polls: 3 }), {
+  connections: 102,
+  requests: 322,
+  duration: 921.6,
+  rowsRead: 14000,
+  rowsWritten: 900,
+});
 const browser = await chromium.launch({ channel: "chrome" });
 const fixture = createServer((_, response) => {
   response.setHeader("Content-Type", "text/html");
@@ -222,6 +243,44 @@ try {
   await shot(h, "host");
   await shot(a, "guest");
   const confirm = (p) => p.click("dialog [value=ok]");
+
+  // The embedding header names this origin, and the estimate follows its inputs.
+  const [header, policy] = (await h.textContent("#embedding code")).split(": ");
+  assert.equal(header, "Content-Security-Policy");
+  assert.equal(policy, "frame-ancestors 'self' " + new URL(base).origin);
+  const framed = await page(join.replace("join=", "screen="));
+  for (const [allowed, text] of [
+    ["frame-ancestors 'self'", 0],
+    [policy, 1],
+  ]) {
+    await framed.route("https://slides.example/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: { [header]: allowed },
+        body: "<p>embedded</p>",
+      }),
+    );
+    const loaded = framed.waitForResponse("https://slides.example/");
+    await framed.reload();
+    await loaded;
+    await framed.waitForTimeout(500);
+    const slides = framed.frameLocator("iframe").getByText("embedded");
+    assert.equal(await slides.count(), text, allowed);
+  }
+  await framed.close();
+  const cost = h.locator("#cost");
+  await cost.locator("> summary").click();
+  await cost.getByText("200人時").waitFor();
+  await cost.getByText("1日の無料枠内").waitFor();
+  await cost.getByText("$0（基本料金の範囲内）").waitFor();
+  await shot(h, "host-cost");
+  await cost.locator("[name=hours]").fill("");
+  await cost.locator("[name=hours]").pressSequentially("1.5");
+  await cost.getByText("150人時").waitFor();
+  await cost.locator("[name=hours]").fill("2");
+  await cost.locator("[name=people]").fill("20000");
+  await cost.getByText("40,000人時").waitFor();
+  await cost.getByText("1日の無料枠を超過（書き込み）").waitFor();
 
   // Host: cancel, end, reload, resume.
   await h.click("#end");
