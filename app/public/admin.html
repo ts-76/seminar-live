@@ -7,52 +7,226 @@
     <title>セッション管理</title>
     <meta name="referrer" content="no-referrer" />
     <style>
+      :root {
+        --main: #08776b;
+        --muted: #52676b;
+        --line: #dde5e5;
+        --danger: #b3261e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      :focus-visible {
+        outline: 3px solid #5bb3a7;
+        outline-offset: 2px;
+      }
+      [hidden] {
+        display: none !important;
+      }
       body {
-        font: 15px/1.6 system-ui;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
         background: #f5f7f7;
         color: #182c31;
         margin: 5vh auto;
-        max-width: 920px;
-        padding: 0 16px;
+        max-width: 1080px;
+        padding: 0 20px;
+      }
+      header,
+      form#login,
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      header {
+        margin-bottom: 12px;
       }
       h1 {
         font-size: 24px;
+        line-height: 1.3;
+        margin: 0 auto 0 0;
+      }
+      h2 {
+        font-size: 1.15em;
+        margin: 0 0 12px;
       }
       input,
       button {
         font: inherit;
-        padding: 10px;
+        padding: 10px 12px;
         border-radius: 8px;
         border: 1px solid #ced8d8;
       }
-      button {
-        color: white;
-        background: #08776b;
-        cursor: pointer;
-      }
       input {
-        width: min(50vw, 400px);
+        width: min(100%, 360px);
+        background: white;
       }
-      div {
-        overflow: auto;
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        color: white;
+        background: var(--main);
+        border-color: transparent;
+        transition: transform 0.12s ease-out;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .light {
+        background: #e9f3f1;
+        color: #09665b;
+      }
+      .danger {
+        background: #fbeceb;
+        color: var(--danger);
+      }
+      #status {
+        color: var(--muted);
+        margin: 0 0 14px;
+        min-height: 1.6em;
+      }
+      #status.error {
+        color: var(--danger);
       }
       table {
         width: 100%;
         border-collapse: collapse;
         background: white;
+        border: 1px solid var(--line);
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
       }
       td,
       th {
-        padding: 12px;
+        padding: 10px 12px;
         text-align: left;
-        border-bottom: 1px solid #dde5e5;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      td .actions {
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      td button {
+        padding: 5px 12px;
+        font-size: 14px;
+      }
+      .id {
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+      }
+      .state {
+        padding: 2px 10px;
+        border-radius: 99px;
+        background: #eef2f2;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .state.active {
+        background: #e9f3f1;
+        color: #09665b;
+        font-weight: 600;
+      }
+      .state.stopped {
+        background: #fbeceb;
+        color: var(--danger);
+        font-weight: 600;
+      }
+      dialog {
+        width: min(440px, calc(100vw - 32px));
+        border: none;
+        border-radius: 14px;
+        padding: 24px;
+        color: inherit;
+        box-shadow: 0 12px 40px #182c3340;
+      }
+      dialog::backdrop {
+        background: #182c3366;
+      }
+      dialog p {
+        margin: 0 0 18px;
+      }
+      dialog .actions {
+        justify-content: end;
+      }
+      dialog .danger {
+        background: var(--danger);
+        color: white;
+      }
+      dialog [value=""] {
+        background: white;
+        color: inherit;
+        border-color: #ced8d8;
+      }
+      @media (max-width: 860px) {
+        body {
+          margin: 16px auto;
+          padding: 0 12px;
+        }
+        input {
+          font-size: 16px;
+        }
+        table,
+        tbody {
+          display: block;
+          border: none;
+          background: none;
+        }
+        thead {
+          display: none;
+        }
+        tr {
+          display: block;
+          margin-bottom: 12px;
+          padding: 8px 16px;
+          background: white;
+          border: 1px solid var(--line);
+          border-radius: 14px;
+        }
+        td {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 6px 0;
+          border: none;
+        }
+        td::before {
+          content: attr(data-label);
+          color: var(--muted);
+          font-size: 13px;
+        }
+        td button {
+          padding: 9px 16px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+        button:active {
+          transform: none;
+        }
       }
     </style>
   </head>
   <body>
-    <h1>セッション管理</h1>
-    <form>
+    <header>
+      <h1>セッション管理</h1>
+      <button id="refresh" class="light" hidden>更新</button>
+      <button id="out" class="light" hidden>ログアウト</button>
+    </header>
+    <p id="status" role="status"></p>
+    <form id="login">
       <input
         type="password"
         placeholder="管理キー"
@@ -62,97 +236,229 @@
       />
       <button>一覧を表示</button>
     </form>
-    <section hidden>
-      <button id="refresh">更新</button> <button id="out">ログアウト</button>
-    </section>
-    <p role="status"></p>
-    <div hidden>
-      <table>
-        <thead>
-          <tr>
-            <th>セッション</th>
-            <th>状態</th>
-            <th>参加者</th>
-            <th>全接続</th>
-            <th>最終利用</th>
-            <th>自動削除予定</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
+    <table hidden>
+      <thead>
+        <tr></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <dialog aria-labelledby="ask-title">
+      <form method="dialog">
+        <h2 id="ask-title"></h2>
+        <p></p>
+        <div class="actions">
+          <button value="">キャンセル</button>
+          <button value="ok" class="danger"></button>
+        </div>
+      </form>
+    </dialog>
     <script type="module">
       const $ = (s) => document.querySelector(s);
+      const labels = [
+        "セッション",
+        "状態",
+        "参加者",
+        "全接続",
+        "最終利用",
+        "自動削除予定",
+        "操作",
+      ];
+      const states = {
+        active: "接続中",
+        idle: "接続なし",
+        ended: "主催者が終了",
+        stopped: "停止中",
+      };
+      const questions = {
+        stop: [
+          "セッションを停止しますか？",
+          "すべての接続を切り、再開するまで主催者も参加者も接続できなくします。設定と結果は残ります。",
+          "停止する",
+        ],
+        delete: [
+          "セッションを削除しますか？",
+          "すべての接続を切り、設定と投票結果を削除します。元に戻せません。今後の接続を防ぐには、削除ではなく停止を選んでください。",
+          "削除する",
+        ],
+      };
+      const done = {
+        stop: "停止しました。",
+        resume: "再開しました。",
+        delete: "削除しました。",
+      };
       let key = "",
-        generation = 0;
+        generation = 0,
+        rows = [];
+      for (const label of labels) {
+        const th = document.createElement("th");
+        th.textContent = label;
+        $("thead tr").append(th);
+      }
+      const format = (time) =>
+        new Date(time).toLocaleString("ja-JP", {
+          year: "numeric",
+          month: "numeric",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      function say(text, error = false) {
+        $("#status").textContent = text;
+        $("#status").classList.toggle("error", error);
+      }
+      function show(on) {
+        $("#login").hidden = on;
+        $("#refresh").hidden = $("#out").hidden = !on;
+        $("table").hidden = !on || !rows.length;
+      }
       function reset() {
         ++generation;
         key = "";
-        $("form").hidden = false;
-        $("section").hidden = $("div").hidden = true;
+        rows = [];
+        $("dialog").close();
         $("tbody").replaceChildren();
-        $("p").textContent = "";
+        show(false);
+        say("");
       }
-      const format = (time) => new Date(time).toLocaleString("ja-JP");
+      function call(path, method = "GET") {
+        return fetch("/api/sessions" + path, {
+          method,
+          headers: { Authorization: "Bearer " + key },
+          cache: "no-store",
+          redirect: "error",
+        });
+      }
+      function denied() {
+        reset();
+        say("管理キーを確認してください。", true);
+      }
+      function ask([title, body, label], id) {
+        const dialog = $("dialog");
+        $("dialog h2").textContent = title;
+        $("dialog p").textContent = "対象：" + id.slice(0, 12) + "　" + body;
+        $("dialog [value=ok]").textContent = label;
+        dialog.returnValue = "";
+        dialog.showModal();
+        return new Promise((resolve) => {
+          dialog.onclose = () => resolve(dialog.returnValue === "ok");
+        });
+      }
+      async function act(row, action, button) {
+        if (questions[action] && !(await ask(questions[action], row.id)))
+          return;
+        const current = generation;
+        button.disabled = true;
+        try {
+          const r = await call(
+            "/" + row.id + (action === "delete" ? "" : "/" + action),
+            action === "delete" ? "DELETE" : "POST",
+          );
+          if (current !== generation) return;
+          if (r.status === 401) return denied();
+          // 404: it expired or was deleted elsewhere.
+          if (!r.ok && r.status !== 404) throw Error();
+          const next = r.ok && action !== "delete" ? await r.json() : null;
+          if (current !== generation) return;
+          rows = rows.flatMap((x) =>
+            x.id !== row.id ? [x] : next ? [next] : [],
+          );
+          render();
+          say(
+            r.ok
+              ? row.id.slice(0, 12) + " を" + done[action]
+              : "このセッションはすでに削除されています。",
+          );
+        } catch {
+          if (current !== generation) return;
+          button.disabled = false;
+          say(
+            "操作を完了できませんでした。「更新」で状態を確認してください。",
+            true,
+          );
+        }
+      }
+      function render() {
+        $("tbody").replaceChildren();
+        for (const row of rows) {
+          const online = row.connections > 0;
+          const tr = $("tbody").insertRow();
+          tr.dataset.id = row.id;
+          const state = document.createElement("span");
+          state.className = "state " + row.status;
+          state.textContent = states[row.status];
+          const actions = document.createElement("div");
+          actions.className = "actions";
+          for (const [action, text, style] of [
+            row.status === "stopped"
+              ? ["resume", "再開", "light"]
+              : ["stop", "停止", "light"],
+            ["delete", "削除", "danger"],
+          ]) {
+            const button = document.createElement("button");
+            button.textContent = text;
+            button.className = style;
+            button.ariaLabel = row.id.slice(0, 12) + " を" + text;
+            button.onclick = () => act(row, action, button);
+            actions.append(button);
+          }
+          [
+            row.id.slice(0, 12),
+            state,
+            row.guests + "人",
+            row.connections,
+            online ? "利用中" : format(row.last),
+            online ? "—" : format(row.expires),
+            actions,
+          ].forEach((value, i) => {
+            const cell = tr.insertCell();
+            cell.dataset.label = labels[i];
+            cell.append(value);
+          });
+          tr.cells[0].classList.add("id");
+        }
+        show(true);
+      }
       async function load() {
         const current = ++generation;
-        $("p").textContent = "取得中…";
-        $("div").hidden = true;
-        const rows = [];
+        say("取得中…");
+        const found = [];
         let next = "";
         try {
           do {
-            const r = await fetch("/api/sessions?after=" + next, {
-              headers: { Authorization: "Bearer " + key },
-              cache: "no-store",
-              redirect: "error",
-            });
+            const r = await call("?after=" + next);
             if (current !== generation) return;
-            if (r.status === 401) {
-              reset();
-              $("p").textContent = "管理キーを確認してください。";
-              return;
-            }
+            if (r.status === 401) return denied();
             if (!r.ok) throw Error();
             const data = await r.json();
             if (current !== generation) return;
-            rows.push(...data.rows);
+            found.push(...data.rows);
             next = data.next;
           } while (next);
-          rows.sort(
+          rows = found.sort(
             (a, b) =>
               Number(!!b.connections) - Number(!!a.connections) ||
               b.last - a.last,
           );
-          $("tbody").replaceChildren();
-          for (const r of rows) {
-            const active = r.connections > 0;
-            const tr = $("tbody").insertRow();
-            for (const value of [
-              r.id,
-              active ? "接続中" : "接続なし",
-              r.guests + "人",
-              r.connections,
-              active ? "利用中" : format(r.last),
-              active ? "—" : format(r.expires),
-            ])
-              tr.insertCell().textContent = value;
-          }
-          $("form").hidden = true;
-          $("section").hidden = $("div").hidden = false;
-          $("p").textContent =
-            rows.length +
-            "件中 " +
-            rows.filter((r) => r.connections).length +
-            "件が接続中　" +
-            format(Date.now()) +
-            " 更新";
+          render();
+          say(
+            rows.length
+              ? rows.length +
+                  "件中 " +
+                  rows.filter((r) => r.connections).length +
+                  "件が接続中（" +
+                  format(Date.now()) +
+                  " 時点）"
+              : "セッションはまだありません。設定画面を開くと作成されます。",
+          );
         } catch {
           if (current === generation)
-            $("p").textContent = "取得できませんでした。再度お試しください。";
+            say(
+              "取得できませんでした。時間をおいて、もう一度お試しください。",
+              true,
+            );
         }
       }
-      $("form").onsubmit = (e) => {
+      $("#login").onsubmit = (e) => {
         e.preventDefault();
         key = $("input").value.trim();
         $("input").value = "";

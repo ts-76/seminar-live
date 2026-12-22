@@ -42,13 +42,59 @@ export class LiveIdWs extends VoidRoom {
     if (!last) return null;
     const sockets = this.ctx.getWebSockets().filter((s) => s.readyState === 1);
     const states = sockets.map((s) => s.deserializeAttachment()?.state);
+    const flags = await this.ctx.storage.get(["stopped", "ended"]);
     return {
-      id: this.ctx.id.toString().slice(0, 12),
+      id: this.ctx.id.toString(),
+      status: flags.get("stopped")
+        ? "stopped"
+        : flags.get("ended")
+          ? "ended"
+          : sockets.length
+            ? "active"
+            : "idle",
       connections: sockets.length,
       guests: presence(states),
       last,
       expires: last + retention,
     };
+  }
+  disconnect(reason) {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(JSON.stringify({ type: "stopped", data: reason }));
+        ws.close(4001, reason);
+      } catch {
+        // The peer is already closing.
+      }
+    }
+  }
+  async stop() {
+    const db = this.ctx.storage;
+    if (!(await db.get("last"))) return null;
+    const connected = this.ctx.getWebSockets().some((s) => s.readyState === 1);
+    await db.put({
+      stopped: true,
+      ...(connected ? { last: Date.now() } : {}),
+    });
+    this.disconnect("operator");
+    return this.snapshot();
+  }
+  async resume() {
+    await this.ctx.storage.delete("stopped");
+    return this.snapshot();
+  }
+  async purge() {
+    // Forget first: if clearing fails, the alarm is still set and retries it.
+    await directory(this.env).forget(this.ctx.id.toString());
+    await this.ctx.storage.deleteAll();
+  }
+  async remove() {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (!(await this.ctx.storage.get("last"))) return false;
+      this.disconnect("deleted");
+      await this.purge();
+      return true;
+    });
   }
   async alarm() {
     await this.ctx.blockConcurrencyWhile(async () => {
@@ -56,13 +102,12 @@ export class LiveIdWs extends VoidRoom {
       const last = await db.get("last");
       if (!last) return;
       const now = Date.now();
-      if (this.ctx.getWebSockets().length) {
+      if (this.ctx.getWebSockets().some((s) => s.readyState === 1)) {
         await db.setAlarm(now + retention);
       } else if (now < last + retention) {
         await db.setAlarm(last + retention);
       } else {
-        await directory(this.env).forget(this.ctx.id.toString());
-        await db.deleteAll();
+        await this.purge();
       }
     });
   }
@@ -71,7 +116,12 @@ export class LiveIdWs extends VoidRoom {
 export default class extends App {
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/sessions") return super.fetch(request);
+    const [, target, action] =
+      url.pathname.match(
+        /^\/api\/sessions(?:\/([a-f0-9]{64})(?:\/(stop|resume))?)?$/,
+      ) ?? [];
+    if (!target && url.pathname !== "/api/sessions")
+      return super.fetch(request);
     const secret = this.env.SESSION_ADMIN_KEY;
     const auth = request.headers.get("authorization") ?? "";
     const bytes = new TextEncoder();
@@ -84,6 +134,25 @@ export default class extends App {
       )
     )
       return new Response(null, { status: 401 });
+    if (target) {
+      if (request.method !== (action ? "POST" : "DELETE"))
+        return new Response(null, { status: 405 });
+      let room;
+      try {
+        room = getRoom(this.env, target);
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+      const result = await (action === "stop"
+        ? room.stop()
+        : action === "resume"
+          ? room.resume()
+          : room.remove());
+      if (!result) return new Response(null, { status: 404 });
+      return Response.json(result, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     const valid = (id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
     const after = url.searchParams.get("after");
     if (after && !valid(after)) return new Response(null, { status: 400 });

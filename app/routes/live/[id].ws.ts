@@ -24,6 +24,8 @@ const client = v.variant("type", [
       "toggle",
       "reactions",
       "qr",
+      "end",
+      "resume",
     ]),
     url: v.optional(str(4096)),
     question: v.optional(str(120)),
@@ -53,15 +55,45 @@ type Connection = {
   id: string;
   state: unknown;
   send: (event: { type: string; data: unknown }) => Promise<void>;
+  close: (code?: number, reason?: string) => void;
 };
+// One host tab closing must not fail the event for everyone else.
+async function deliver(connection: Connection, type: string, data: unknown) {
+  try {
+    await connection.send({ type, data });
+  } catch {
+    // The peer is already closing.
+  }
+}
+async function dismiss(connection: Connection, reason: string) {
+  try {
+    await connection.send({ type: "stopped", data: reason });
+    connection.close(4001, reason);
+  } catch {
+    // The peer is already closing.
+  }
+}
 async function notify(connections: Iterable<Connection>) {
   const peers = Array.from(connections);
   const data = presence(peers.map((c) => c.state));
   await Promise.all(
     peers
       .filter((c) => c.state === "admin")
-      .map((c) => c.send({ type: "presence", data })),
+      .map((c) => deliver(c, "presence", data)),
   );
+}
+declare const WebSocketPair: new () => [WebSocket, WebSocket];
+// Closing a socket the room has accepted is lost before the 101 is sent, so
+// answer with a separate one. It carries the reason, which a 4xx could not.
+function refuse(reason: string) {
+  const [client, server] = Object.values(new WebSocketPair());
+  (server as WebSocket & { accept(): void }).accept();
+  server.send(JSON.stringify({ type: "stopped", data: reason }));
+  server.close(4001, reason);
+  return new Response(null, {
+    status: 101,
+    webSocket: client,
+  } as ResponseInit);
 }
 export default defineRoom({
   async onClose({ connection, room, storage }) {
@@ -73,13 +105,28 @@ export default defineRoom({
       await storage.put("last", now);
       await storage.setAlarm(now + retention);
     }
-    if ((connection.state as Peer | null)?.guest) await notify(rest);
+    if (
+      (connection.state as Peer | null)?.guest &&
+      !(await storage.get("ended"))
+    )
+      await notify(rest);
   },
   messages: {
     client,
     server: v.object({ type: v.string(), data: v.unknown() }),
   },
+  // "stopped" is set by the operator in worker.js, "ended" by the host here.
+  async onBeforeConnect({ storage, request }) {
+    if (await storage.get("stopped")) return refuse("operator");
+    // A host may wait for its key to be checked. It gets no data until then.
+    if (
+      (await storage.get("ended")) &&
+      !new URL(request.url).searchParams.has("host")
+    )
+      return refuse("ended");
+  },
   async onConnect({ connection, storage }) {
+    if (await storage.get("ended")) return;
     const data = await storage.get<Room>("room");
     await connection.send({
       type: "room",
@@ -89,6 +136,10 @@ export default defineRoom({
   async onMessage({ connection, room, storage, params }, e) {
     if (e.type === "admin" && (await roomId(e.key)) !== params.id) return;
     if (e.type === "admin") connection.setState("admin");
+    if (await storage.get("stopped")) return;
+    let ended = !!(await storage.get("ended"));
+    if (ended && (e.type !== "admin" || !["init", "resume"].includes(e.action)))
+      return;
     let data = await storage.get<Room>("room");
     if (!data) {
       if (e.type !== "admin" || e.action !== "init") return;
@@ -115,7 +166,13 @@ export default defineRoom({
         guest: (connection.state as Peer | null)?.guest,
         last: now,
       });
-      return room.broadcast({ type: "react", data: e.emoji });
+      // Only projections draw reactions.
+      return room.broadcast(
+        { type: "react", data: e.emoji },
+        Array.from(room.getConnections())
+          .filter((c) => c.state === "admin" || (c.state as Peer | null)?.guest)
+          .map((c) => c.id),
+      );
     }
     if (e.type === "vote") {
       if (
@@ -176,9 +233,23 @@ export default defineRoom({
         case "qr":
           data.qr = !data.qr;
           break;
+        case "end":
+          if (poll) poll.open = false;
+          ended = true;
+          break;
+        case "resume":
+          ended = false;
+          break;
       }
-      await storage.put({ room: data, last: Date.now() });
-      if (e.action === "init") {
+      await storage.put({ room: data, last: Date.now(), ended });
+      if (e.action === "end") {
+        await Promise.all(
+          Array.from(room.getConnections())
+            .filter((c) => c.state !== "admin")
+            .map((c) => dismiss(c, "ended")),
+        );
+      }
+      if (e.action === "init" || e.action === "resume") {
         await notify(room.getConnections());
       }
     }
@@ -186,11 +257,13 @@ export default defineRoom({
       (c) => c.state === "admin",
     );
     await Promise.all([
-      room.broadcast(
-        { type: "room", data: publicRoom(data) },
-        admins.map((c) => c.id),
-      ),
-      ...admins.map((c) => c.send({ type: "room", data })),
+      ended
+        ? null
+        : room.broadcast(
+            { type: "room", data: publicRoom(data) },
+            admins.map((c) => c.id),
+          ),
+      ...admins.map((c) => deliver(c, "room", { ...data, ended })),
     ]);
   },
 });
