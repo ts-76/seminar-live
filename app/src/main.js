@@ -8,7 +8,7 @@ const $ = (s) => document.querySelector(s);
 const main = $("main");
 const params = new URLSearchParams(location.search);
 const stage = params.has("screen"),
-  overlay = stage && params.has("overlay"),
+  relay = stage && params.has("relay"),
   host = !stage && !params.has("join");
 const key = host ? (localStorage.hostKey ??= crypto.randomUUID()) : "";
 const id = host ? await roomId(key) : params.get(stage ? "screen" : "join");
@@ -25,15 +25,24 @@ function node(tag, text) {
 function qr() {
   QRCode.toCanvas($("canvas"), join, { width: 176, margin: 3 });
 }
-if (stage) {
+function project(payload) {
+  window.opener?.postMessage({ type: "seminar-live", ...payload }, "*");
+}
+let qrPixels;
+if (relay) {
+  document.title = "セミナー投影";
+  main.innerHTML =
+    "<h2>投影に接続中…</h2><p>このウィンドウは開いたまま資料に戻ってください。閉じると投影が終了します。</p>";
+  const canvas = document.createElement("canvas");
+  await QRCode.toCanvas(canvas, join, { width: 176, margin: 3 });
+  qrPixels = canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height);
+} else if (stage) {
   document.title = "投影";
   document.body.className = "stage";
   main.innerHTML =
     '<iframe title="セミナー資料" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer"></iframe><canvas hidden></canvas><section id="results" hidden></section>';
-  if (overlay) {
-    $("iframe").remove();
-    document.body.classList.add("overlay");
-  }
   qr();
 } else if (host) {
   main.innerHTML = `
@@ -45,7 +54,7 @@ if (stage) {
  <div class="bookmark">
  <h2>開いているページに重ねる</h2>
  <a id="bookmark" draggable="true">セミナー投影</a>
- <p>このリンクをブックマークバーにドラッグし、資料のページで選ぶと投影を開始・終了できます。</p>
+ <p>このリンクをブックマークバーにドラッグし、資料のページで選ぶと投影を開始・終了できます。投影中は小窓を開いたままにしてください。</p>
  <small>新しいセミナーを作成したら、登録し直してください。</small>
  </div></section>
  <section><h2>アンケート</h2><div id="results"></div>
@@ -60,7 +69,7 @@ if (stage) {
  <button id="new" class="light">新しいセミナーを作成</button></aside></div>`;
   qr();
   const link = $("#bookmark");
-  link.href = bookmark(location.origin + "/?screen=" + id + "&overlay=1");
+  link.href = bookmark(location.origin + "/?screen=" + id + "&relay=1");
   link.onclick = (event) => {
     event.preventDefault();
     alert("リンクをブックマークバーにドラッグして登録してください。");
@@ -143,6 +152,7 @@ function admin(action, values = {}) {
 }
 socket.on("status", ({ state: status }) => {
   const online = status === "open";
+  if (relay && !online) $("h2").textContent = "再接続中…";
   if (!stage) {
     $("small").textContent = online ? "● 接続中" : "再接続中…";
     main.querySelectorAll("section").forEach((el) => (el.inert = !online));
@@ -152,6 +162,7 @@ socket.on("status", ({ state: status }) => {
 socket.on("message", ({ type, data }) => {
   if (type === "react") {
     if (!stage) return;
+    if (relay) return project({ emoji: data });
     const icon = node("span", data);
     icon.style.left = 4 + Math.random() * 88 + "%";
     main.append(icon);
@@ -168,21 +179,25 @@ socket.on("message", ({ type, data }) => {
     localStorage["vote:" + data.id] = data.index;
     render();
   } else if (data) {
-    if (overlay && !state) {
-      window.parent.postMessage("seminar-live:ready", "*");
-      const notice = node("output", "投影を開始しました");
-      main.append(notice);
-      setTimeout(() => notice.remove(), 1800);
-    }
     state = data;
     render();
-  } else if (!host && !stage)
+  } else if (relay) $("h2").textContent = "セミナーが見つかりません";
+  else if (!host && !stage)
     $("#ballot").textContent = "セミナーが見つかりません";
 });
 function render() {
   const { poll: p, url } = state;
   if (stage) {
-    if (!overlay && url && $("iframe").src !== url) $("iframe").src = url;
+    if (relay) {
+      $("h2").textContent = window.opener
+        ? "投影中"
+        : "資料のページから起動してください";
+      return project({
+        poll: p?.visible ? p : null,
+        code: state.qr ? qrPixels : null,
+      });
+    }
+    if (url && $("iframe").src !== url) $("iframe").src = url;
     $("canvas").hidden = !state.qr;
   } else if (host) {
     if ($("#url") !== document.activeElement && $("#url").defaultValue !== url)

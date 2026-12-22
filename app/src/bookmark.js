@@ -1,38 +1,124 @@
-// Serialized into a bookmark. Keep this function independent of module scope.
+// Serialized into the bookmark. Do not reference module-scoped values here.
 function toggleProjection(url) {
-  const old = document.querySelector("iframe[data-seminar-live]");
+  const old = document.querySelector("[data-seminar-live]");
   if (old) {
-    old.remove();
-    if (old.src === url) return;
+    old.dispatchEvent(new Event("seminar-stop"));
+    return;
   }
-  const frame = document.createElement("iframe");
-  frame.dataset.seminarLive = "";
-  frame.title = "セミナー投影";
-  frame.tabIndex = -1;
-  frame.referrerPolicy = "no-referrer";
-  frame.style.cssText =
-    "all:initial!important;position:fixed!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;pointer-events:none!important;z-index:2147483647!important;background:transparent!important;";
-  frame.src = url;
-  function ready(event) {
+  const relay = window.open(url, "_blank", "popup,width=360,height=190");
+  if (!relay) return alert("セミナー投影のポップアップを許可してください。");
+  const layer = document.createElement("div");
+  layer.dataset.seminarLive = "";
+  Object.assign(layer.style, {
+    position: "fixed",
+    inset: "0",
+    pointerEvents: "none",
+    zIndex: "2147483647",
+  });
+  document.body.append(layer);
+  const root = layer.attachShadow({ mode: "open" });
+  function add(parent, tag, text, styles) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    Object.assign(el.style, styles);
+    parent.append(el);
+    return el;
+  }
+  const qr = add(root, "canvas", "", {
+    position: "absolute",
+    bottom: "3vh",
+    left: "2vw",
+    width: "min(25vw,176px)",
+  });
+  const box = add(root, "section", "", {
+    position: "absolute",
+    bottom: "3vh",
+    right: "2vw",
+    width: "min(68vw,560px)",
+    boxSizing: "border-box",
+    padding: "20px",
+    background: "white",
+    color: "#182c31",
+    font: "clamp(15px,1.5vw,23px)/1.5 system-ui",
+    boxShadow: "0 4px 32px #0003",
+    borderRadius: "14px",
+    overflowWrap: "anywhere",
+  });
+  box.hidden = qr.hidden = true;
+  function receive(event) {
     if (
-      event.source !== frame.contentWindow ||
+      event.source !== relay ||
       event.origin !== new URL(url).origin ||
-      event.data !== "seminar-live:ready"
+      event.data?.type !== "seminar-live"
     )
       return;
-    clearTimeout(timer);
-    window.removeEventListener("message", ready);
-  }
-  const timer = setTimeout(() => {
-    window.removeEventListener("message", ready);
-    if (!frame.isConnected) return;
-    frame.remove();
-    alert(
-      "投影に接続できませんでした。セミナーの設定と、このサイトの埋め込み制限を確認してください。",
+    const { emoji, poll, code } = event.data;
+    if (emoji) {
+      const icon = add(root, "span", emoji, {
+        position: "absolute",
+        bottom: "0",
+        left: 4 + Math.random() * 88 + "%",
+        fontSize: "clamp(36px,5vw,80px)",
+      });
+      icon
+        .animate(
+          [
+            { transform: "translateY(0)" },
+            { transform: "translateY(-58vh)", opacity: 0 },
+          ],
+          2200,
+        )
+        .finished.then(() => icon.remove());
+      return;
+    }
+    qr.hidden = !code;
+    if (code) {
+      qr.width = code.width;
+      qr.height = code.height;
+      qr.getContext("2d").putImageData(code, 0, 0);
+    }
+    box.replaceChildren();
+    box.hidden = !poll;
+    if (!poll) return;
+    const total = poll.counts.reduce((a, b) => a + b, 0);
+    add(box, "b", poll.question);
+    add(
+      box,
+      "div",
+      (poll.open ? "受付中" : "受付終了") + " ・ " + total + "票",
+      { color: "#08776b", fontSize: "0.8em" },
     );
-  }, 15000);
-  window.addEventListener("message", ready);
-  document.body.append(frame);
+    poll.options.forEach((label, i) => {
+      const n = poll.counts[i],
+        pct = total ? Math.round((n * 100) / total) : 0;
+      const row = add(box, "div", label, {
+        display: "flex",
+        justifyContent: "space-between",
+        gap: "12px",
+        marginTop: "10px",
+      });
+      add(row, "b", n + "票　" + pct + "%", { whiteSpace: "nowrap" });
+      add(box, "div", "", {
+        height: "7px",
+        borderRadius: "4px",
+        background:
+          "linear-gradient(to right,#08776b " + pct + "%,#e5ebeb " + pct + "%)",
+      });
+    });
+  }
+  function stop() {
+    clearInterval(timer);
+    window.removeEventListener("message", receive);
+    window.removeEventListener("pagehide", stop);
+    layer.remove();
+    if (!relay.closed) relay.close();
+  }
+  const timer = setInterval(() => {
+    if (relay.closed) stop();
+  }, 500);
+  layer.addEventListener("seminar-stop", stop);
+  window.addEventListener("message", receive);
+  window.addEventListener("pagehide", stop);
 }
 export function bookmark(url) {
   return (

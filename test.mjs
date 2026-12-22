@@ -48,16 +48,12 @@ try {
     target.evaluate((url) => {
       location.href = url;
     }, bookmark);
+  const popup = target.waitForEvent("popup");
   await toggle();
-  const overlay = target.frameLocator("iframe[data-seminar-live]");
-  await overlay.locator("output").waitFor({ timeout: 12000 });
-  assert.equal(await overlay.locator("iframe").count(), 0);
-  assert.equal(
-    await overlay
-      .locator("main")
-      .evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgba(0, 0, 0, 0)",
-  );
+  const relay = await popup;
+  await relay.getByText("投影中", { exact: true }).waitFor({ timeout: 12000 });
+  const overlay = target.locator("[data-seminar-live]");
+  await overlay.waitFor();
   await target.click("button");
   assert.equal(await target.textContent("button"), "2");
   await h.click("#qr");
@@ -93,9 +89,7 @@ try {
   assert.equal(await slide.textContent(), "2");
   await overlay.getByText("受付終了 ・ 2票").waitFor();
   await toggle();
-  await target
-    .locator("iframe[data-seminar-live]")
-    .waitFor({ state: "detached" });
+  await target.locator("[data-seminar-live]").waitFor({ state: "detached" });
   await h.reload();
   await h.getByText("受付終了 ・ 2票").waitFor();
   console.log("passed");
