@@ -32,7 +32,7 @@ main {
   padding: 0 20px;
 }
 header,
-.tally > div,
+.tally div > p,
 .line {
   display: flex;
   align-items: center;
@@ -204,7 +204,7 @@ dialog .danger {
   background: var(--danger);
   color: white;
 }
-dialog button[value=""] {
+dialog button[value="cancel"] {
   background: white;
   color: inherit;
   border-color: #ced8d8;
@@ -271,14 +271,7 @@ ol {
 .check:last-child {
   margin-bottom: 0;
 }
-.ended .live,
-.refused .layout,
-.refused > section:not(#closed) {
-  display: none;
-}
-.ended:not(.refused) .layout {
-  display: block;
-}
+
 .line {
   align-items: end;
 }
@@ -408,7 +401,19 @@ progress {
   max-height: 94vh;
   overflow: auto;
 }
+@keyframes rise {
+  to {
+    transform: translateY(-58vh);
+    opacity: 0;
+  }
+}
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
 .stage span {
+  animation: rise 2.2s linear forwards;
   bottom: 0;
   font-size: clamp(36px, 5vw, 80px);
 }
@@ -466,5 +471,8 @@ progress {
   button:active,
   .button:active {
     transform: none;
+  }
+  .stage span {
+    animation-name: fade;
   }
 }

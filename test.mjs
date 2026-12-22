@@ -226,7 +226,7 @@ try {
   // Host: cancel, end, reload, resume.
   await h.click("#end");
   await shot(h, "host-confirm");
-  await h.click('dialog [value=""]');
+  await h.click("dialog [value=cancel]");
   await count(1);
   await h.click("#end");
   await confirm(h);

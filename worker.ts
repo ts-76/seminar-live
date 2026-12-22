@@ -1,19 +1,27 @@
 import App, {
   LiveIdWs as VoidRoom,
 } from "./app/.cloudflare/output/v1/workers/default/bundle/index.js";
-import { presence, retention } from "./app/presence.ts";
+import type { StopReason } from "./app/messages";
+import { presence, retention } from "./app/presence";
+import type { SessionRow } from "./app/session-row";
+
+export type Env = {
+  LiveIdWs: DurableObjectNamespace<LiveIdWs>;
+  SESSION_ADMIN_KEY?: string;
+};
 
 // Void addresses rooms as "id=<value>". This key is outside that namespace.
-const directory = (env) => env.LiveIdWs.getByName("directory");
-const getRoom = (env, id) => env.LiveIdWs.get(env.LiveIdWs.idFromString(id));
+const directory = (env: Env) => env.LiveIdWs.getByName("directory");
+const getRoom = (env: Env, id: string) =>
+  env.LiveIdWs.get(env.LiveIdWs.idFromString(id));
 export class LiveIdWs extends VoidRoom {
-  async register(id) {
+  async register(id: string) {
     await this.ctx.storage.put("entry:" + id, true);
   }
-  async forget(id) {
+  async forget(id: string) {
     await this.ctx.storage.delete("entry:" + id);
   }
-  async entries(after) {
+  async entries(after?: string | null) {
     const keys = await this.ctx.storage.list({
       prefix: "entry:",
       limit: 26,
@@ -24,12 +32,15 @@ export class LiveIdWs extends VoidRoom {
   async enroll() {
     const db = this.ctx.storage;
     if ((await db.get("indexed")) || !(await db.get("room"))) return;
-    const last = (await db.get("last")) ?? Date.now();
+    const last = (await db.get<number>("last")) ?? Date.now();
     await directory(this.env).register(this.ctx.id.toString());
     await db.put({ indexed: true, last });
     await db.setAlarm(last + retention);
   }
-  async webSocketMessage(ws, message) {
+  override async webSocketMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ) {
     await super.webSocketMessage(ws, message);
     if (
       typeof message === "string" &&
@@ -37,18 +48,19 @@ export class LiveIdWs extends VoidRoom {
     )
       await this.enroll();
   }
-  async snapshot() {
-    const last = await this.ctx.storage.get("last");
+  async snapshot(): Promise<SessionRow | null> {
+    const last = await this.ctx.storage.get<number>("last");
     if (!last) return null;
     const sockets = this.ctx.getWebSockets().filter((s) => s.readyState === 1);
     const states = sockets.map((s) => s.deserializeAttachment()?.state);
-    const flags = await this.ctx.storage.get(["stopped", "ended", "room"]);
+    const db = this.ctx.storage;
+    const room = await db.get<{ name?: string }>("room");
     return {
       id: this.ctx.id.toString(),
-      name: flags.get("room")?.name ?? "",
-      status: flags.get("stopped")
+      name: room?.name ?? "",
+      status: (await db.get("stopped"))
         ? "stopped"
-        : flags.get("ended")
+        : (await db.get("ended"))
           ? "ended"
           : sockets.length
             ? "active"
@@ -59,7 +71,7 @@ export class LiveIdWs extends VoidRoom {
       expires: last + retention,
     };
   }
-  disconnect(reason) {
+  disconnect(reason: StopReason) {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(JSON.stringify({ type: "stopped", data: reason }));
@@ -97,10 +109,10 @@ export class LiveIdWs extends VoidRoom {
       return true;
     });
   }
-  async alarm() {
+  override async alarm() {
     await this.ctx.blockConcurrencyWhile(async () => {
       const db = this.ctx.storage;
-      const last = await db.get("last");
+      const last = await db.get<number>("last");
       if (!last) return;
       const now = Date.now();
       if (this.ctx.getWebSockets().some((s) => s.readyState === 1)) {
@@ -115,7 +127,7 @@ export class LiveIdWs extends VoidRoom {
 }
 
 export default class extends App {
-  async fetch(request) {
+  override async fetch(request: Request) {
     const url = new URL(request.url);
     const [, target, action] =
       url.pathname.match(
@@ -154,12 +166,13 @@ export default class extends App {
         headers: { "Cache-Control": "no-store" },
       });
     }
-    const valid = (id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
+    const valid = (id: unknown) =>
+      typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
     const after = url.searchParams.get("after");
     if (after && !valid(after)) return new Response(null, { status: 400 });
     // One-time migration for rooms that predate the index.
     if (request.method === "POST") {
-      const ids = await request.json().catch(() => null);
+      const ids = await request.json<string[]>().catch(() => null);
       if (!Array.isArray(ids) || ids.length > 25 || !ids.every(valid))
         return new Response(null, { status: 400 });
       await Promise.all(ids.map((id) => getRoom(this.env, id).enroll()));

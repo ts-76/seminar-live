@@ -1,11 +1,11 @@
 // Serialized into the bookmark. Do not reference module-scoped values here.
-function toggleProjection(url) {
+function toggleProjection(url: string) {
   const old = document.querySelector("[data-seminar-live]");
   if (old) {
     old.dispatchEvent(new Event("seminar-stop"));
     return;
   }
-  const relay = window.open(url, "_blank", "popup,width=360,height=190");
+  const relay = window.open(url, "_blank", "popup,width=360,height=190")!;
   if (!relay) return alert("セミナー投影のポップアップを許可してください。");
   const layer = document.createElement("div");
   layer.dataset.seminarLive = "";
@@ -17,11 +17,16 @@ function toggleProjection(url) {
   });
   document.body.append(layer);
   const root = layer.attachShadow({ mode: "open" });
-  function add(parent, tag, text, styles) {
+  function add<T extends keyof HTMLElementTagNameMap>(
+    parent: Node,
+    tag: T,
+    text: string,
+    styles: Partial<CSSStyleDeclaration> = {},
+  ) {
     const el = document.createElement(tag);
     el.textContent = text;
     Object.assign(el.style, styles);
-    parent.append(el);
+    parent.appendChild(el);
     return el;
   }
   const qr = add(root, "canvas", "", {
@@ -45,7 +50,7 @@ function toggleProjection(url) {
     overflowWrap: "anywhere",
   });
   box.hidden = qr.hidden = true;
-  function receive(event) {
+  function receive(event: MessageEvent) {
     if (
       event.source !== relay ||
       event.origin !== new URL(url).origin ||
@@ -75,12 +80,12 @@ function toggleProjection(url) {
     if (code) {
       qr.width = code.width;
       qr.height = code.height;
-      qr.getContext("2d").putImageData(code, 0, 0);
+      qr.getContext("2d")!.putImageData(code, 0, 0);
     }
     box.replaceChildren();
     box.hidden = !poll;
     if (!poll) return;
-    const total = poll.counts.reduce((a, b) => a + b, 0);
+    const total = poll.counts.reduce((a: number, b: number) => a + b, 0);
     add(box, "b", poll.question);
     add(
       box,
@@ -88,7 +93,7 @@ function toggleProjection(url) {
       (poll.open ? "受付中" : "受付終了") + " ・ " + total + "票",
       { color: "#08776b", fontSize: "0.8em" },
     );
-    poll.options.forEach((label, i) => {
+    poll.options.forEach((label: string, i: number) => {
       const n = poll.counts[i],
         pct = total ? Math.round((n * 100) / total) : 0;
       const row = add(box, "div", label, {
@@ -120,7 +125,7 @@ function toggleProjection(url) {
   window.addEventListener("message", receive);
   window.addEventListener("pagehide", stop);
 }
-export function bookmark(url) {
+export function bookmark(url: string) {
   return (
     "javascript:" +
     encodeURIComponent(

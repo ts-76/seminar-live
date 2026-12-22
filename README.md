@@ -35,7 +35,7 @@ Void の WebSocket ルートがセミナー単位の Durable Object を生成す
 
 停止は主催者側から解除できない。停止中も30日の自動削除は有効で、削除後に主催者が設定画面を開くと、同じ参加用 URL で空のセミナーが始まる。継続して使わせない場合は、削除せず停止のままにする。
 
-管理API・セッション索引・期限処理は本番用の `worker.js` が提供する。ローカル検証には `pnpm build` 後、`pnpm exec wrangler dev --local --port 5179` を使用する。テスト専用の管理キーを `.dev.vars` に定義し、同じ値を `TEST_ADMIN_KEY` に設定して `pnpm test` を実行すると管理画面も検証できる。
+管理API・セッション索引・期限処理は本番用の `worker.ts` が提供する。ローカル検証には `pnpm build` 後、`pnpm exec wrangler dev --local --port 5179` を使用する。テスト専用の管理キーを `.dev.vars` に定義し、同じ値を `TEST_ADMIN_KEY` に設定して `pnpm test` を実行すると管理画面も検証できる。
 
 ## ローカル開発
 
@@ -51,12 +51,25 @@ http://localhost:5179/ を開きます。開発サーバー起動中に別のタ
 ## 検証と手動デプロイ
 
 ```sh
+pnpm build
 pnpm check
 pnpm audit
-pnpm build
 pnpm run deploy --dry-run
 pnpm run deploy
 ```
+
+型検査には `pnpm build` が生成する型を使うため、先にビルドします。
+
+| 場所                                      | 内容                                                                  |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `worker.ts`                               | 公開用の Worker。運営者向け API、セッション索引、停止・削除・期限処理 |
+| `app/routes/live/[id].ws.ts`              | セミナーごとの接続と配信                                              |
+| `app/host-actions.ts`                     | 主催者の操作ごとの処理                                                |
+| `app/messages.ts`                         | 通信の型と入力検証                                                    |
+| `app/src/main.tsx`                        | URL から画面を選び、必要なコードだけを読み込む                        |
+| `app/src/session.ts`                      | 画面側の接続と状態                                                    |
+| `app/src/screens/`                        | 設定・参加者・投影・管理の各画面（Preact）                            |
+| `app/src/relay.ts`、`app/src/bookmark.ts` | ページに重ねる投影の小窓とブックマークレット                          |
 
 Void アプリは `app/` にあります。ルートの `wrangler.jsonc` からビルド済みの Worker と静的ファイルを配信します。WebSocket ルートを変更する際は `app/void.lock.json` とルートの Durable Objects 設定・マイグレーションの整合性を確認してください。
 

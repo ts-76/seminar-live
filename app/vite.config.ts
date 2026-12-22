@@ -1,2 +1,11 @@
+import { defineConfig } from "vite";
 import { voidPlugin } from "void";
-export default { plugins: [voidPlugin()] };
+
+export default defineConfig({
+  plugins: [voidPlugin()],
+  environments: {
+    client: {
+      build: { rolldownOptions: { input: ["index.html", "admin.html"] } },
+    },
+  },
+});
