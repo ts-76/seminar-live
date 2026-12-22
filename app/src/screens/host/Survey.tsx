@@ -25,15 +25,15 @@ export function Survey({ session, poll, library, live }: Props) {
       )}
       {poll && live && (
         <div class="actions">
-          <button id="toggle" onClick={() => session.host("toggle")}>
+          <button
+            id="toggle"
+            class={poll.visible ? "" : "primary"}
+            onClick={() => session.host("toggle")}
+          >
             {poll.visible ? "投影の結果を隠す" : "結果を投影"}
           </button>
           {poll.open && (
-            <button
-              id="close"
-              class="light"
-              onClick={() => session.host("close")}
-            >
+            <button id="close" onClick={() => session.host("close")}>
               投票を締め切る
             </button>
           )}
@@ -85,6 +85,7 @@ function Questions({ session, library, busy }: QuestionsProps) {
             </div>
             <div class="actions">
               <button
+                class="primary"
                 aria-label={"開始：" + draft.question}
                 disabled={busy || historyFull}
                 onClick={() => session.host("start", { item: draft.id })}
@@ -92,14 +93,14 @@ function Questions({ session, library, busy }: QuestionsProps) {
                 開始
               </button>
               <button
-                class="light"
+                class="quiet"
                 aria-label={"編集：" + draft.question}
                 onClick={() => setEditing(draft)}
               >
                 編集
               </button>
               <button
-                class="danger"
+                class="quiet danger"
                 aria-label={"削除：" + draft.question}
                 onClick={() => setRemoving(draft)}
               >
@@ -121,6 +122,7 @@ function Questions({ session, library, busy }: QuestionsProps) {
         <Confirm
           title="質問を削除しますか？"
           action="削除する"
+          danger
           onClose={(confirmed) => {
             setRemoving(undefined);
             if (!confirmed) return;

@@ -19,11 +19,11 @@ export function Closed({ title, body, state, onResume }: Props) {
       <p>{body}</p>
       <div class="actions">
         {onResume && (
-          <button id="resume" onClick={onResume}>
+          <button id="resume" class="primary" onClick={onResume}>
             セミナーを再開
           </button>
         )}
-        <button id="new" class="light" onClick={() => setAsking(true)}>
+        <button id="new" onClick={() => setAsking(true)}>
           新しいセミナーを作成
         </button>
       </div>

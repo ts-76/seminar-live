@@ -30,7 +30,7 @@ export function Invite({ session, room }: Props) {
           aria-label="参加用URL"
           value={url}
         />
-        <button id="copy" class="light" onClick={copy}>
+        <button id="copy" onClick={copy}>
           {copied ? "コピーしました" : "URLをコピー"}
         </button>
       </section>

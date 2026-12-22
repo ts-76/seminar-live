@@ -159,10 +159,10 @@ export function Admin() {
         <h1>セッション管理</h1>
         {rows && (
           <>
-            <button id="refresh" class="light" onClick={() => load(key)}>
+            <button id="refresh" onClick={() => load(key)}>
               更新
             </button>
-            <button id="out" class="light" onClick={() => reset()}>
+            <button id="out" onClick={() => reset()}>
               ログアウト
             </button>
           </>
@@ -187,6 +187,7 @@ export function Admin() {
         <Confirm
           title={questions[asking.action].title}
           action={questions[asking.action].action}
+          danger
           onClose={(confirmed) => {
             setAsking(undefined);
             if (confirmed) void act(asking.row, asking.action);
@@ -218,7 +219,7 @@ function Login({ onSubmit }: { onSubmit: (key: string) => void }) {
         autocomplete="off"
         onInput={(e) => setValue(e.currentTarget.value)}
       />
-      <button>一覧を表示</button>
+      <button class="primary">一覧を表示</button>
     </form>
   );
 }
@@ -264,7 +265,6 @@ function Table({ rows, busy, onAction }: TableProps) {
             online ? "—" : format(row.expires),
             <div class="actions">
               <button
-                class="light"
                 disabled={busy === row.id}
                 aria-label={`${label(row)}を${toggleText}`}
                 onClick={() => onAction(row, toggle)}
@@ -272,7 +272,7 @@ function Table({ rows, busy, onAction }: TableProps) {
                 {toggleText}
               </button>
               <button
-                class="danger"
+                class="quiet danger"
                 disabled={busy === row.id}
                 aria-label={`${label(row)}を削除`}
                 onClick={() => onAction(row, "delete")}

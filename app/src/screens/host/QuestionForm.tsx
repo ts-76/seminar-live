@@ -90,7 +90,7 @@ export function QuestionForm(props: Props) {
           {editing ? "変更を保存" : "質問を追加"}
         </button>
         {editing && (
-          <button type="button" class="light" onClick={onDone}>
+          <button type="button" onClick={onDone}>
             編集をやめる
           </button>
         )}

@@ -84,6 +84,7 @@ function EndButton({ session }: { session: Session }) {
         <Confirm
           title="セミナーを終了しますか？"
           action="終了する"
+          danger
           onClose={(confirmed) => {
             setAsking(false);
             if (confirmed) session.host("end");

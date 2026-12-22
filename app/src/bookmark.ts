@@ -43,10 +43,10 @@ function toggleProjection(url: string) {
     boxSizing: "border-box",
     padding: "20px",
     background: "white",
-    color: "#182c31",
+    color: "#18181b",
     font: "clamp(15px,1.5vw,23px)/1.5 system-ui",
-    boxShadow: "0 4px 32px #0003",
-    borderRadius: "14px",
+    boxShadow: "0 8px 32px #00000024",
+    borderRadius: "12px",
     overflowWrap: "anywhere",
   });
   box.hidden = qr.hidden = true;
@@ -91,7 +91,7 @@ function toggleProjection(url: string) {
       box,
       "div",
       (poll.open ? "受付中" : "受付終了") + " ・ " + total + "票",
-      { color: "#08776b", fontSize: "0.8em" },
+      { color: "#66666d", fontSize: "0.8em" },
     );
     poll.options.forEach((label: string, i: number) => {
       const n = poll.counts[i],
@@ -104,10 +104,10 @@ function toggleProjection(url: string) {
       });
       add(row, "b", n + "票　" + pct + "%", { whiteSpace: "nowrap" });
       add(box, "div", "", {
-        height: "7px",
+        height: "6px",
         borderRadius: "4px",
         background:
-          "linear-gradient(to right,#08776b " + pct + "%,#e5ebeb " + pct + "%)",
+          "linear-gradient(to right,#18181b " + pct + "%,#f1f1f3 " + pct + "%)",
       });
     });
   }

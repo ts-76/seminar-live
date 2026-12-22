@@ -97,7 +97,7 @@ function ByUrl({ session, room }: Props) {
             ]}
       </p>
       <a
-        class="button light"
+        class="button primary"
         target="_blank"
         rel="noopener"
         href={"/?screen=" + session.id}

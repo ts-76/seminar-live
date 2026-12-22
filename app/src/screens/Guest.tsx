@@ -26,11 +26,7 @@ export function Guest({ session }: { session: Session }) {
           <p>{text.body}</p>
           {stopped !== "deleted" && (
             <div class="actions">
-              <button
-                id="reload"
-                class="light"
-                onClick={() => location.reload()}
-              >
+              <button id="reload" onClick={() => location.reload()}>
                 開き直す
               </button>
             </div>
@@ -105,7 +101,7 @@ function Ballot({ poll, session }: { poll: Poll; session: Session }) {
         poll.options.map((option, index) => (
           <button
             key={option}
-            class={sent === index ? "chosen" : ""}
+            class={sent === index ? "primary" : ""}
             onClick={() => {
               const user: string = localStorage["user:" + session.id];
               session.send({ type: "vote", user, index, poll: poll.id });
