@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>セッション管理</title>
+    <meta name="referrer" content="no-referrer" />
+    <style>
+      body {
+        font: 15px/1.6 system-ui;
+        background: #f5f7f7;
+        color: #182c31;
+        margin: 5vh auto;
+        max-width: 920px;
+        padding: 0 16px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #ced8d8;
+      }
+      button {
+        color: white;
+        background: #08776b;
+        cursor: pointer;
+      }
+      input {
+        width: min(50vw, 400px);
+      }
+      div {
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        white-space: nowrap;
+      }
+      td,
+      th {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dde5e5;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>セッション管理</h1>
+    <form>
+      <input
+        type="password"
+        placeholder="管理キー"
+        aria-label="管理キー"
+        required
+        autocomplete="off"
+      />
+      <button>一覧を表示</button>
+    </form>
+    <section hidden>
+      <button id="refresh">更新</button> <button id="out">ログアウト</button>
+    </section>
+    <p role="status"></p>
+    <div hidden>
+      <table>
+        <thead>
+          <tr>
+            <th>セッション</th>
+            <th>状態</th>
+            <th>参加者</th>
+            <th>全接続</th>
+            <th>最終利用</th>
+            <th>自動削除予定</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <script type="module">
+      const $ = (s) => document.querySelector(s);
+      let key = "",
+        generation = 0;
+      function reset() {
+        ++generation;
+        key = "";
+        $("form").hidden = false;
+        $("section").hidden = $("div").hidden = true;
+        $("tbody").replaceChildren();
+        $("p").textContent = "";
+      }
+      const format = (time) => new Date(time).toLocaleString("ja-JP");
+      async function load() {
+        const current = ++generation;
+        $("p").textContent = "取得中…";
+        $("div").hidden = true;
+        const rows = [];
+        let next = "";
+        try {
+          do {
+            const r = await fetch("/api/sessions?after=" + next, {
+              headers: { Authorization: "Bearer " + key },
+              cache: "no-store",
+              redirect: "error",
+            });
+            if (current !== generation) return;
+            if (r.status === 401) {
+              reset();
+              $("p").textContent = "管理キーを確認してください。";
+              return;
+            }
+            if (!r.ok) throw Error();
+            const data = await r.json();
+            if (current !== generation) return;
+            rows.push(...data.rows);
+            next = data.next;
+          } while (next);
+          rows.sort(
+            (a, b) =>
+              Number(!!b.connections) - Number(!!a.connections) ||
+              b.last - a.last,
+          );
+          $("tbody").replaceChildren();
+          for (const r of rows) {
+            const active = r.connections > 0;
+            const tr = $("tbody").insertRow();
+            for (const value of [
+              r.id,
+              active ? "接続中" : "接続なし",
+              r.guests + "人",
+              r.connections,
+              active ? "利用中" : format(r.last),
+              active ? "—" : format(r.expires),
+            ])
+              tr.insertCell().textContent = value;
+          }
+          $("form").hidden = true;
+          $("section").hidden = $("div").hidden = false;
+          $("p").textContent =
+            rows.length +
+            "件中 " +
+            rows.filter((r) => r.connections).length +
+            "件が接続中　" +
+            format(Date.now()) +
+            " 更新";
+        } catch {
+          if (current === generation)
+            $("p").textContent = "取得できませんでした。再度お試しください。";
+        }
+      }
+      $("form").onsubmit = (e) => {
+        e.preventDefault();
+        key = $("input").value.trim();
+        $("input").value = "";
+        load();
+      };
+      $("#refresh").onclick = load;
+      $("#out").onclick = reset;
+      window.addEventListener("pagehide", reset);
+    </script>
+  </body>
+</html>

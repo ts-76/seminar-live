@@ -8,7 +8,7 @@ const fixture = createServer((_, response) => {
 });
 try {
   const page = async (url) => {
-    const p = await browser.newPage();
+    const p = await (await browser.newContext()).newPage();
     p.setDefaultTimeout(12000);
     p.on("pageerror", console.error);
     p.on("console", (m) => {
@@ -23,6 +23,33 @@ try {
   const s = await page(join.replace("join=", "screen="));
   const a = await page(join),
     b = await page(join);
+  const count = (n) =>
+    h.getByText("参加者 " + n + "人", { exact: true }).waitFor();
+  await count(2);
+  const duplicate = await a.context().newPage();
+  await duplicate.goto(join);
+  await duplicate.waitForSelector("#emoji");
+  await duplicate.close();
+  await count(2);
+  const api = new URL("/api/sessions", join);
+  if (process.env.TEST_ADMIN_KEY) {
+    assert.equal((await fetch(api)).status, 401);
+    const admin = await page(new URL("/admin", join).href);
+    await admin.fill("input", "wrong");
+    await admin.click("form button");
+    await admin.getByText("管理キーを確認してください。").waitFor();
+    await admin.fill("input", process.env.TEST_ADMIN_KEY);
+    await admin.click("form button");
+    await admin
+      .locator("tbody tr")
+      .filter({ hasText: "接続中" })
+      .filter({ hasText: "2人" })
+      .first()
+      .waitFor();
+    await admin.click("#out");
+    assert.equal(await admin.locator("tbody tr").count(), 0);
+    await admin.close();
+  }
   await s.route("https://slides.example/**", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -92,6 +119,11 @@ try {
   await target.locator("[data-seminar-live]").waitFor({ state: "detached" });
   await h.reload();
   await h.getByText("受付終了 ・ 2票").waitFor();
+  await count(2);
+  await b.close();
+  await count(1);
+  await a.close();
+  await count(0);
   console.log("passed");
 } finally {
   fixture.close();

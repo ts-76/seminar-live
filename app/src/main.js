@@ -46,7 +46,7 @@ if (relay) {
   qr();
 } else if (host) {
   main.innerHTML = `
- <header><h1>セミナー設定</h1><small>接続中</small></header>
+ <header><h1>セミナー設定</h1><strong id="presence">参加者 —</strong><small>接続中</small></header>
  <div class="layout"><div>
  <section><h2>投影画面</h2>
  <form id="page"><label>表示するページ<input type="url" required maxlength="4096" placeholder="https://" id="url"></label><button>反映</button></form>
@@ -157,9 +157,15 @@ socket.on("status", ({ state: status }) => {
     $("small").textContent = online ? "● 接続中" : "再接続中…";
     main.querySelectorAll("section").forEach((el) => (el.inert = !online));
   }
+  if (host && !online) $("#presence").textContent = "参加者 —";
   if (host && online) admin("init");
+  if (!host && !stage && online) send({ type: "join", user });
 });
 socket.on("message", ({ type, data }) => {
+  if (type === "presence") {
+    if (host) $("#presence").textContent = "参加者 " + data + "人";
+    return;
+  }
   if (type === "react") {
     if (!stage) return;
     if (relay) return project({ emoji: data });

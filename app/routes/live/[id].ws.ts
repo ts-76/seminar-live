@@ -1,9 +1,11 @@
 import { defineRoom } from "void/ws";
+import { presence, type Peer, retention } from "../../presence";
 import * as v from "valibot";
 import { roomId, emojis } from "../../shared";
 const str = (max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
 const client = v.variant("type", [
+  v.object({ type: v.literal("join"), user: str(64) }),
   v.object({ type: v.literal("react"), emoji: v.picklist(emojis) }),
   v.object({
     type: v.literal("vote"),
@@ -47,7 +49,32 @@ function publicRoom(data: Room) {
   const p = data.poll;
   return p && !p.visible ? { ...data, poll: { ...p, counts: [] } } : data;
 }
+type Connection = {
+  id: string;
+  state: unknown;
+  send: (event: { type: string; data: unknown }) => Promise<void>;
+};
+async function notify(connections: Iterable<Connection>) {
+  const peers = Array.from(connections);
+  const data = presence(peers.map((c) => c.state));
+  await Promise.all(
+    peers
+      .filter((c) => c.state === "admin")
+      .map((c) => c.send({ type: "presence", data })),
+  );
+}
 export default defineRoom({
+  async onClose({ connection, room, storage }) {
+    const rest = Array.from(room.getConnections()).filter(
+      (c) => c.id !== connection.id,
+    );
+    if (!rest.length && (await storage.get("room"))) {
+      const now = Date.now();
+      await storage.put("last", now);
+      await storage.setAlarm(now + retention);
+    }
+    if ((connection.state as Peer | null)?.guest) await notify(rest);
+  },
   messages: {
     client,
     server: v.object({ type: v.string(), data: v.unknown() }),
@@ -67,11 +94,27 @@ export default defineRoom({
       if (e.type !== "admin" || e.action !== "init") return;
       data = { url: "", qr: false, reactions: true };
     }
+    if (e.type === "join") {
+      if (connection.state === "admin") return;
+      connection.setState({
+        guest: e.user,
+        last: (connection.state as Peer | null)?.last,
+      });
+      return notify(room.getConnections());
+    }
     const poll = data.poll;
     if (e.type === "react") {
       const now = Date.now();
-      if (!data.reactions || now - Number(connection.state ?? 0) < 350) return;
-      await connection.setState(now);
+      if (
+        !data.reactions ||
+        now - ((connection.state as Peer | null)?.last ?? 0) < 350
+      )
+        return;
+      if (connection.state === "admin") return;
+      connection.setState({
+        guest: (connection.state as Peer | null)?.guest,
+        last: now,
+      });
       return room.broadcast({ type: "react", data: e.emoji });
     }
     if (e.type === "vote") {
@@ -90,7 +133,7 @@ export default defineRoom({
           data: { id: poll.id, index: prev },
         });
       poll.counts[e.index]++;
-      await storage.put({ room: data, [key]: e.index });
+      await storage.put({ last: Date.now(), room: data, [key]: e.index });
       await connection.send({
         type: "accepted",
         data: { id: poll.id, index: e.index },
@@ -134,7 +177,10 @@ export default defineRoom({
           data.qr = !data.qr;
           break;
       }
-      await storage.put("room", data);
+      await storage.put({ room: data, last: Date.now() });
+      if (e.action === "init") {
+        await notify(room.getConnections());
+      }
     }
     const admins = Array.from(room.getConnections()).filter(
       (c) => c.state === "admin",

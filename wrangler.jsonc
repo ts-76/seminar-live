@@ -1,12 +1,11 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "seminar-live",
-  "main": "app/.cloudflare/output/v1/workers/default/bundle/index.js",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_als"],
   "workers_dev": true,
   "preview_urls": false,
-  "no_bundle": true,
   "assets": {
     "directory": "app/.cloudflare/output/v1/workers/default/assets",
     "binding": "ASSETS",
